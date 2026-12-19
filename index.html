@@ -61,10 +61,6 @@
   .phase-row{display:flex;justify-content:space-between;align-items:center;gap:10px;min-height:28px}
   #phaseLabel{color:var(--cyan);font-size:.95rem;letter-spacing:.08em}
   #rowLabel{color:var(--dim);font-family:var(--mono);font-variant-numeric:tabular-nums;font-size:.9rem}
-  .dots{display:flex;gap:6px;justify-content:center;margin:8px 0 2px;min-height:10px}
-  .dots span{width:8px;height:8px;border-radius:50%;border:1px solid var(--faint)}
-  .dots span.done{background:var(--cyan);border-color:var(--cyan)}
-  .dots span.now{border-color:var(--cyan);background:rgba(124,232,255,.45)}
 
   /* digit anchor: fixed cells, tabular numerals, centre line never moves */
   .digits{display:flex;justify-content:center;align-items:flex-end;margin:6px auto 0;min-height:1.25em;
@@ -266,7 +262,6 @@
           <span id="phaseLabel">待機中</span>
           <span id="rowLabel"></span>
         </div>
-        <div class="dots" id="rowDots" aria-hidden="true"></div>
         <div class="digits" id="digits" aria-live="off"></div>
         <div class="stage-sub" id="stageSub">スタートで出題します。出題中はマイクを止め、最後の数字が消えた瞬間に聞き取りを始めます。</div>
 
@@ -499,7 +494,7 @@ var ADAPTIVE = {
 
 var $ = function(id){ return document.getElementById(id); };
 var els = {
-  phase:$("phaseLabel"), row:$("rowLabel"), dots:$("rowDots"), digits:$("digits"),
+  phase:$("phaseLabel"), row:$("rowLabel"), digits:$("digits"),
   stageSub:$("stageSub"), soroban:$("soroban"), ghostPct:$("ghostPct"),
   answer:$("answerDisplay"), prompt:$("answerPrompt"), elapsed:$("elapsed"),
   btnStart:$("btnStart"), btnSubmit:$("btnSubmit"), btnReplay:$("btnReplay"),
@@ -909,14 +904,6 @@ function nextGhostOpacity(correct, problemGhost){
     state.ghostAdaptive = problemGhost;
   }
   return state.ghostAdaptive;
-}
-
-function renderDots(total, doneIdx){
-  var html = "";
-  for(var i=0;i<total;i++){
-    html += '<span class="' + (i<doneIdx ? "done" : (i===doneIdx ? "now" : "")) + '"></span>';
-  }
-  els.dots.innerHTML = html;
 }
 
 function setPhaseLabel(main, sub){
@@ -1650,7 +1637,6 @@ async function startProblem(reviewItem){
   setMicUI("off","マイク停止中（出題中）","マイク停止");
 
   var p = state.problem, cols = sorobanCols();
-  renderDots(p.rows, -1);
   els.row.textContent = (p.isReview ? "復習 " : "") + p.digits + "桁 × " + p.rows + "行 / " + p.displayMs + "ms";
   renderDigits(null, cols);
   renderSoroban(0, p.ghostOpacity);
@@ -1663,12 +1649,10 @@ async function startProblem(reviewItem){
     cumulative += p.addends[i];
     renderDigits(p.addends[i], cols);
     renderSoroban(cumulative, p.ghostOpacity);   // ゴースト珠を累積珠像に同期
-    renderDots(p.rows, i);
     els.row.textContent = (i+1) + " / " + p.rows + " 行";
     setPhaseLabel("出題中", "");
     if(!await sleep(p.displayMs, runId)) return;
     renderDigits(null, cols);                    // ブランク（セルは残しアンカー維持）
-    renderDots(p.rows, i+1);
     if(i < p.addends.length-1){
       if(!await sleep(p.blankMs, runId)) return;
     }
@@ -1684,7 +1668,6 @@ function beginAnswerPhase(finalCumulative){
   state.answerStartAt = performance.now();
   setPhaseLabel("解答フェーズ", "");
   els.row.textContent = state.problem.digits + "桁 × " + state.problem.rows + "行";
-  renderDots(state.problem.rows, state.problem.rows);
   if(settings.ghostInAnswer){
     renderSoroban(finalCumulative, state.problem.ghostOpacity);
   } else {
@@ -1836,7 +1819,6 @@ async function replaySlow(){
   for(var i=0;i<rowsData.length;i++){
     renderDigits(rowsData[i].n, cols);
     renderSoroban(rowsData[i].cum, settings.ghostMode==="off" ? 0.6 : 1);
-    renderDots(p.rows, i);
     els.row.textContent = "再生 " + (i+1) + " / " + p.rows + " 行";
     setPhaseLabel("スロー再生 0.5倍速",
       "+" + fmt(rowsData[i].n) + " → 累積和 <span class='cum'>" + fmt(rowsData[i].cum) + "</span>");
@@ -1870,7 +1852,6 @@ function abortRun(){
   setControlsEnabled(true);
   renderDigits(null, settings.digits);
   renderSoroban(0, currentGhostOpacity());
-  renderDots(settings.rows, -1);
   els.row.textContent = "";
   els.elapsed.textContent = "";
   setPhaseLabel("待機中", "スタートで出題します。出題中はマイクを止め、最後の数字が消えた瞬間に聞き取りを始めます。");
@@ -2017,7 +1998,6 @@ function refreshStageIdle(){
   if(state.phase === "idle"){
     renderDigits(null, settings.digits);
     renderSoroban(0, currentGhostOpacity());
-    renderDots(settings.rows, -1);
   }
   renderStats();
 }
@@ -2188,7 +2168,6 @@ enforceAdaptiveBounds();
 syncSettingsControls();
 renderDigits(null, settings.digits);
 renderSoroban(0, currentGhostOpacity());
-renderDots(settings.rows, -1);
 renderAnswer(); renderStats(); renderLog();
 if(storageState.needsMigration) persistState();   // 2桁初期値への移行を確定保存
 if(!voice.supported){

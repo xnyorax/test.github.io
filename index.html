@@ -1,0 +1,1956 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<link rel="icon" href="data:,">
+<title>珠像同期フラッシュ暗算</title>
+<style>
+  /* Optical see-through: pure black = fully transparent.
+     Off-white / pale cyan only, to suppress halation. */
+  :root{
+    --bg:#000000;
+    --ink:#F0F4F8;
+    --cyan:#7CE8FF;
+    --dim:#93A9BC;
+    --faint:#5C7185;
+    --line:rgba(124,232,255,.30);
+    --line-soft:rgba(124,232,255,.16);
+    --good:#8FF5C0;
+    --bad:#FFA3A3;
+    --mono:ui-monospace,"SF Mono",SFMono-Regular,Menlo,Consolas,"Roboto Mono",monospace;
+    --sans:-apple-system,BlinkMacSystemFont,"Hiragino Kaku Gothic ProN","Noto Sans JP","Yu Gothic UI",sans-serif;
+  }
+  *{box-sizing:border-box}
+  html{background:var(--bg)}
+  body{
+    margin:0;background:var(--bg);color:var(--ink);font-family:var(--sans);
+    padding-bottom:calc(84px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)));
+    -webkit-text-size-adjust:100%;
+  }
+  button,input,select{font:inherit;color:inherit}
+  button{min-height:44px;cursor:pointer;background:transparent;border:1px solid var(--line);border-radius:10px;padding:.55rem 1rem}
+  button:hover{border-color:var(--cyan)}
+  button:focus-visible,input:focus-visible,select:focus-visible,[tabindex]:focus-visible{outline:2px solid var(--cyan);outline-offset:2px}
+  button:disabled{opacity:.35;cursor:default}
+  button.primary{background:rgba(124,232,255,.14);border-color:var(--cyan);color:var(--ink);font-weight:700}
+  button.warn{border-color:rgba(255,163,163,.65);color:var(--bad)}
+  .wrap{max-width:1180px;margin:0 auto;padding:14px 16px 8px}
+
+  /* ---- status strip ---- */
+  .statusbar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;padding:6px 2px 12px;border-bottom:1px solid var(--line-soft)}
+  .chips{display:flex;flex-wrap:wrap;gap:8px}
+  .chip{border:1px solid var(--line-soft);border-radius:999px;padding:.32rem .8rem;font-size:.86rem;color:var(--dim);white-space:nowrap}
+  .chip b{color:var(--ink);font-family:var(--mono);font-variant-numeric:tabular-nums;font-weight:600}
+  .chip .cyan{color:var(--cyan)}
+  #micPill{display:inline-flex;align-items:center;gap:.5rem}
+  .micdot{width:10px;height:10px;border-radius:50%;border:1.5px solid var(--faint);flex:none}
+  .micdot.live{background:var(--cyan);border-color:var(--cyan);animation:pulse 1.1s ease-in-out infinite}
+  .micdot.off{background:transparent}
+  .micdot.err{background:var(--bad);border-color:var(--bad)}
+  @keyframes pulse{0%,100%{opacity:1}50%{opacity:.35}}
+  @media (prefers-reduced-motion:reduce){.micdot.live{animation:none}*{transition:none!important}}
+
+  /* ---- layout ---- */
+  .layout{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:22px;margin-top:16px;align-items:start}
+  @media (max-width:900px){.layout{grid-template-columns:minmax(0,1fr)}}
+
+  /* ---- stage ---- */
+  .stage{border:1px solid var(--line-soft);border-radius:16px;padding:18px 14px 14px;text-align:center}
+  .phase-row{display:flex;justify-content:space-between;align-items:center;gap:10px;min-height:28px}
+  #phaseLabel{color:var(--cyan);font-size:.95rem;letter-spacing:.08em}
+  #rowLabel{color:var(--dim);font-family:var(--mono);font-variant-numeric:tabular-nums;font-size:.9rem}
+  .dots{display:flex;gap:6px;justify-content:center;margin:8px 0 2px;min-height:10px}
+  .dots span{width:8px;height:8px;border-radius:50%;border:1px solid var(--faint)}
+  .dots span.done{background:var(--cyan);border-color:var(--cyan)}
+  .dots span.now{border-color:var(--cyan);background:rgba(124,232,255,.45)}
+
+  /* digit anchor: fixed cells, tabular numerals, centre line never moves */
+  .digits{display:flex;justify-content:center;align-items:flex-end;margin:6px auto 0;min-height:1.25em;
+    font-family:var(--mono);font-variant-numeric:tabular-nums;font-weight:600;
+    font-size:clamp(58px,13.5vw,138px);line-height:1.12;letter-spacing:0}
+  .cell{position:relative;width:.78em;text-align:center}
+  .cell .glyph{display:block}
+  .cell.blank .glyph{visibility:hidden}
+  .cell .place{position:absolute;left:0;right:0;top:-1.55em;font-size:.115em;font-weight:400;color:var(--faint);letter-spacing:.2em;font-family:var(--sans)}
+  .cell .guide-dot{position:absolute;left:50%;bottom:-.16em;width:.045em;height:.045em;margin-left:-.022em;border-radius:50%;background:var(--faint)}
+  .cell::after{content:"";position:absolute;top:-.34em;bottom:-.05em;right:-.5px;border-right:1px dashed rgba(124,232,255,.22)}
+  .cell:last-child::after{display:none}
+  .digits.guides-off .place,.digits.guides-off .guide-dot,.digits.guides-off .cell::after{display:none}
+  .stage-sub{min-height:1.7em;color:var(--dim);font-size:.95rem;margin-top:14px}
+  .stage-sub .cum{color:var(--cyan);font-family:var(--mono);font-variant-numeric:tabular-nums;font-weight:700}
+
+  /* ---- ghost soroban ---- */
+  .ghost-zone{margin-top:6px}
+  .ghost-caption{color:var(--faint);font-size:.8rem;letter-spacing:.14em;margin-bottom:4px}
+  .ghost-caption b{color:var(--dim);font-family:var(--mono)}
+  #soroban{display:flex;justify-content:center;transition:opacity .7s ease;padding:2px 0 0}
+  .col{position:relative;width:48px;flex:none}
+  .col .rod{position:absolute;left:50%;top:0;bottom:26px;width:1px;background:rgba(124,232,255,.35)}
+  .col .top-zone{position:relative;height:42px}
+  .col .beam{height:3px;background:rgba(240,244,248,.55);margin:0 -2px;position:relative;z-index:2}
+  .col .bot-zone{position:relative;height:106px}
+  .bead{position:absolute;left:50%;width:36px;height:19px;margin-left:-18px;border-radius:50%;
+    border:1.5px solid rgba(147,169,188,.75);background:transparent;transition:top .28s ease,background .28s ease,border-color .28s ease;z-index:1}
+  .bead::after{content:"";position:absolute;left:3px;right:3px;top:50%;height:1px;background:rgba(147,169,188,.5)}
+  .bead.on{background:rgba(124,232,255,.85);border-color:var(--cyan)}
+  .bead.on::after{background:rgba(0,0,0,.45)}
+  .col .col-label{text-align:center;color:var(--faint);font-size:.78rem;height:24px;padding-top:4px}
+  @media (max-width:560px){.col{width:42px}.bead{width:32px;margin-left:-16px}}
+
+  /* ---- answer ---- */
+  .answer-zone{margin-top:16px;border:1px solid var(--line-soft);border-radius:16px;padding:16px 14px}
+  .answer-head{display:flex;flex-wrap:wrap;gap:8px;justify-content:space-between;align-items:center}
+  .answer-head .prompt{font-size:1rem;color:var(--ink)}
+  .answer-head .prompt .cyan{color:var(--cyan)}
+  #elapsed{font-family:var(--mono);font-variant-numeric:tabular-nums;color:var(--dim);font-size:.9rem}
+  #answerDisplay{
+    margin:12px auto 4px;max-width:520px;min-height:76px;display:flex;align-items:center;justify-content:center;
+    border:1px solid var(--line);border-radius:12px;padding:8px 14px;
+    font-family:var(--mono);font-variant-numeric:tabular-nums;font-size:clamp(34px,8vw,52px);font-weight:600;letter-spacing:.06em;
+  }
+  #answerDisplay.empty{color:var(--faint)}
+  #answerDisplay .caret{display:inline-block;width:.09em;height:.9em;background:var(--cyan);margin-left:.12em;animation:pulse 1s steps(1) infinite;vertical-align:-.08em}
+  #confirmBarWrap{height:3px;background:rgba(124,232,255,.15);border-radius:2px;max-width:520px;margin:10px auto 0;overflow:hidden;visibility:hidden}
+  #confirmBar{height:100%;width:100%;background:var(--cyan);transform-origin:left}
+  .answer-actions{display:flex;flex-wrap:wrap;gap:10px;justify-content:center;margin-top:14px}
+  .answer-actions button{flex:1 1 150px;max-width:230px;font-size:1.02rem}
+  .hint{color:var(--faint);font-size:.83rem;text-align:center;margin-top:10px;line-height:1.6}
+  kbd{font-family:var(--mono);border:1px solid var(--line-soft);border-bottom-width:2px;border-radius:5px;padding:0 .38em;font-size:.92em;color:var(--dim)}
+
+  /* keypad */
+  .keypad{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;max-width:340px;margin:16px auto 2px}
+  .keypad button{min-height:54px;font-family:var(--mono);font-size:1.35rem;border-radius:12px}
+  .keypad button.fn{font-family:var(--sans);font-size:.95rem;color:var(--dim)}
+  .keypad button.enter{border-color:var(--cyan);color:var(--cyan);font-family:var(--sans);font-size:1rem;font-weight:700}
+
+  /* ---- result ---- */
+  #result{margin-top:16px;border:1px solid var(--line-soft);border-radius:16px;padding:16px;display:none}
+  #result.show{display:block}
+  #resultVerdict{font-size:1.5rem;font-weight:700;text-align:center}
+  #resultVerdict.ok{color:var(--good)}
+  #resultVerdict.ng{color:var(--bad)}
+  .result-nums{display:flex;flex-wrap:wrap;gap:10px 34px;justify-content:center;margin-top:10px;font-family:var(--mono);font-variant-numeric:tabular-nums}
+  .result-nums .lab{display:block;font-family:var(--sans);font-size:.78rem;color:var(--faint);letter-spacing:.12em;text-align:center}
+  .result-nums .val{font-size:1.7rem;font-weight:600}
+  .result-meta{text-align:center;color:var(--dim);font-size:.9rem;margin-top:10px;line-height:1.7}
+  .result-meta .mono{font-family:var(--mono)}
+  table.diff{margin:14px auto 2px;border-collapse:collapse;font-family:var(--mono);font-variant-numeric:tabular-nums}
+  table.diff th,table.diff td{border:1px solid var(--line-soft);padding:.35rem .8rem;text-align:center;font-weight:400}
+  table.diff th{color:var(--faint);font-family:var(--sans);font-size:.8rem}
+  table.diff td.bad{color:var(--bad)}
+  table.diff td.good{color:var(--good)}
+  .replay-list{margin:14px auto 0;max-width:420px;display:none}
+  .replay-list.show{display:block}
+  .replay-list .rrow{display:flex;justify-content:space-between;gap:16px;padding:.4rem .8rem;border-radius:8px;font-family:var(--mono);font-variant-numeric:tabular-nums;color:var(--dim)}
+  .replay-list .rrow.now{background:rgba(124,232,255,.13);color:var(--ink)}
+  .replay-list .rrow .cum{color:var(--cyan);font-weight:700}
+
+  /* ---- side panel ---- */
+  .panel{border:1px solid var(--line-soft);border-radius:16px;padding:16px}
+  .panel h2{font-size:.92rem;letter-spacing:.16em;color:var(--cyan);margin:0 0 14px;font-weight:600}
+  .panel h2:not(:first-child){margin-top:24px}
+  .field{margin-bottom:16px}
+  .field>label,.field>.lab{display:flex;justify-content:space-between;color:var(--dim);font-size:.9rem;margin-bottom:7px}
+  .field output{font-family:var(--mono);font-variant-numeric:tabular-nums;color:var(--ink)}
+  .seg{display:flex;gap:6px}
+  .seg button{flex:1;min-height:44px;font-family:var(--mono);font-size:1.05rem;padding:.4rem 0}
+  .seg button[aria-pressed="true"]{background:rgba(124,232,255,.16);border-color:var(--cyan);color:var(--ink);font-weight:700}
+  input[type="range"]{width:100%;min-height:36px;accent-color:var(--cyan);margin:0}
+  select{width:100%;min-height:44px;background:#000;border:1px solid var(--line);border-radius:10px;padding:.5rem .7rem}
+  .switch{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:44px;color:var(--dim);font-size:.92rem;cursor:pointer}
+  .switch input{appearance:none;-webkit-appearance:none;width:50px;height:28px;flex:none;border:1.5px solid var(--faint);border-radius:999px;position:relative;cursor:pointer;margin:0;background:transparent}
+  .switch input::after{content:"";position:absolute;top:3px;left:3px;width:19px;height:19px;border-radius:50%;background:var(--dim);transition:left .18s ease,background .18s ease}
+  .switch input:checked{border-color:var(--cyan)}
+  .switch input:checked::after{left:24px;background:var(--cyan)}
+  .panel .full{width:100%;margin-top:8px}
+  .note{color:var(--faint);font-size:.82rem;line-height:1.65}
+  .adaptive-level{font-family:var(--mono);font-variant-numeric:tabular-nums;color:var(--ink);font-size:1rem;margin:2px 0 4px}
+  .adaptive-reason{color:var(--dim);font-size:.85rem;line-height:1.6;min-height:1.6em}
+  .bounds{display:grid;grid-template-columns:52px 1fr 1fr;gap:7px;align-items:center;margin:10px 0 4px}
+  .bounds .bhead{color:var(--faint);font-size:.78rem;text-align:center;letter-spacing:.1em}
+  .bounds .blab{color:var(--dim);font-size:.9rem}
+  .bounds select{min-height:42px;padding:.35rem .45rem;font-family:var(--mono);font-variant-numeric:tabular-nums}
+  .adaptive-history{color:var(--faint);font-size:.8rem;line-height:1.7;margin-top:10px;overflow-wrap:anywhere}
+  .adaptive-history b{color:var(--dim);font-weight:600}
+
+  /* ---- adaptive toast (screen edge) ---- */
+  #toast{
+    position:fixed;top:14px;right:14px;z-index:30;max-width:min(360px,calc(100vw - 28px));
+    background:#000;border:1px solid var(--cyan);border-radius:12px;padding:11px 16px;
+    color:var(--ink);font-size:.98rem;line-height:1.55;
+    opacity:0;transform:translateY(-8px);pointer-events:none;transition:opacity .25s ease,transform .25s ease;
+  }
+  #toast.show{opacity:1;transform:none}
+  #toast.down{border-color:rgba(255,163,163,.75)}
+  @media (max-width:700px){#toast{top:10px;right:10px;left:10px;max-width:none;text-align:center}}
+
+  /* ---- log ---- */
+  .log-zone{margin-top:22px;border:1px solid var(--line-soft);border-radius:16px;padding:16px}
+  .log-head{display:flex;flex-wrap:wrap;gap:10px;justify-content:space-between;align-items:center}
+  .log-head h2{font-size:.92rem;letter-spacing:.16em;color:var(--cyan);margin:0;font-weight:600}
+  .log-head .btns{display:flex;gap:8px}
+  .log-head button{min-height:40px;font-size:.88rem}
+  #logEmpty{color:var(--faint);text-align:center;padding:22px 0 10px;font-size:.92rem}
+  .storage-status{color:var(--faint);font-size:.83rem;margin:8px 0 0;font-family:var(--mono);font-variant-numeric:tabular-nums}
+  .log-summary{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+  .log-summary:empty{display:none}
+  .log-item .sub b{color:var(--dim);font-weight:600}
+  .log-item{border-top:1px solid var(--line-soft);padding:11px 2px;display:grid;grid-template-columns:64px 1fr auto;gap:6px 16px;align-items:baseline}
+  .log-item .mark{font-size:1.15rem;font-weight:700}
+  .log-item .mark.ok{color:var(--good)}
+  .log-item .mark.ng{color:var(--bad)}
+  .log-item .main{font-family:var(--mono);font-variant-numeric:tabular-nums;font-size:.98rem;overflow-wrap:anywhere}
+  .log-item .main .arrow{color:var(--faint)}
+  .log-item .meta{color:var(--dim);font-size:.83rem;text-align:right;font-family:var(--mono);font-variant-numeric:tabular-nums;line-height:1.65}
+  .log-item .sub{grid-column:2/4;color:var(--faint);font-size:.83rem;line-height:1.6;overflow-wrap:anywhere}
+  @media (max-width:560px){
+    .log-item{grid-template-columns:40px 1fr}
+    .log-item .meta{grid-column:2;text-align:left}
+    .log-item .sub{grid-column:2}
+  }
+
+  details.tuning{margin-top:22px;border:1px solid var(--line-soft);border-radius:16px;padding:6px 16px}
+  details.tuning summary{min-height:44px;display:flex;align-items:center;cursor:pointer;color:var(--cyan);letter-spacing:.1em;font-size:.95rem}
+  details.tuning .body{color:var(--dim);line-height:1.85;font-size:.93rem;padding-bottom:14px}
+  details.tuning b{color:var(--ink)}
+  details.tuning ul{margin:.4em 0;padding-left:1.3em}
+
+  /* ---- transcript bar (screen bottom) ---- */
+  #transcriptBar{
+    position:fixed;left:0;right:0;bottom:0;z-index:20;background:#000;
+    border-top:1px solid var(--line);padding:10px 16px calc(10px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)));
+  }
+  #transcriptBar .inner{max-width:1180px;margin:0 auto;display:flex;align-items:center;gap:12px;min-height:34px}
+  #transcriptBar svg{flex:none}
+  #micStateText{color:var(--cyan);font-size:.86rem;white-space:nowrap}
+  #transcriptText{flex:1;min-width:0;color:var(--ink);font-size:1.02rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  #transcriptText.placeholder{color:var(--faint)}
+  #parsedPreview{font-family:var(--mono);font-variant-numeric:tabular-nums;color:var(--cyan);font-weight:700;white-space:nowrap}
+  #transcriptInline{display:none}
+  @media (max-width:700px){
+    /* Phone: fixed bar would cover controls, so transcript moves under the answer box */
+    #transcriptBar{display:none}
+    body{padding-bottom:max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px))}
+    #transcriptInline{display:flex;gap:10px;align-items:baseline;justify-content:center;min-height:1.6em;margin-top:10px;color:var(--ink);font-size:.98rem;text-align:center;overflow-wrap:anywhere}
+    #transcriptInline.placeholder{color:var(--faint)}
+    #transcriptInline .parsed{font-family:var(--mono);font-variant-numeric:tabular-nums;color:var(--cyan);font-weight:700;white-space:nowrap}
+    .chip{font-size:.78rem;padding:.24rem .58rem}
+    .statusbar{gap:6px;padding-bottom:8px}
+    .stage{padding:12px 10px 10px}
+    .stage-sub{font-size:.88rem;margin-top:8px}
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <div class="statusbar">
+    <div class="chips">
+      <span class="chip">連続正答 <b id="statStreak">0</b></span>
+      <span class="chip">ゴースト珠 <b class="cyan" id="statGhost">100%</b></span>
+      <span class="chip">正答率 <b id="statAcc">—</b></span>
+      <span class="chip">平均レイテンシ <b id="statLat">—</b></span>
+      <span class="chip" id="adaptiveChip">Lv.1 | 4桁×3行 / 700ms</span>
+      <span class="chip" id="adaptiveReasonChip">調整: —</span>
+    </div>
+    <span class="chip" id="micPill"><span class="micdot off" id="micDot"></span><span id="micPillText">マイク未確認</span></span>
+  </div>
+
+  <div class="layout">
+    <div>
+      <!-- stage -->
+      <section class="stage" aria-label="出題ステージ">
+        <div class="phase-row">
+          <span id="phaseLabel">待機中</span>
+          <span id="rowLabel"></span>
+        </div>
+        <div class="dots" id="rowDots" aria-hidden="true"></div>
+        <div class="digits" id="digits" aria-live="off"></div>
+        <div class="stage-sub" id="stageSub">スタートで出題します。出題中はマイクを止め、最後の数字が消えた瞬間に聞き取りを始めます。</div>
+
+        <div class="ghost-zone">
+          <div class="ghost-caption">ゴースト珠（累積珠像） <b id="ghostPct">100%</b></div>
+          <div id="soroban" aria-hidden="true"></div>
+        </div>
+      </section>
+
+      <!-- answer -->
+      <section class="answer-zone" aria-label="解答">
+        <div class="answer-head">
+          <span class="prompt" id="answerPrompt">答えは<span class="cyan">声</span>で。テンキーでも入力できます。</span>
+          <span id="elapsed"></span>
+        </div>
+        <div id="answerDisplay" class="empty" tabindex="0" role="textbox" aria-label="解答入力欄。数字キーまたはテンキーで入力、Enterで確定">—</div>
+        <div id="confirmBarWrap"><div id="confirmBar"></div></div>
+        <div id="transcriptInline" class="placeholder" aria-live="polite"><span id="transcriptInlineText">認識テキストはここに表示されます</span><span class="parsed" id="parsedInline"></span></div>
+        <div class="answer-actions">
+          <button class="primary" id="btnStart">スタート</button>
+          <button id="btnSubmit" disabled>確定する</button>
+          <button id="btnReplay" disabled>スロー再生（B）</button>
+        </div>
+        <div class="keypad" id="keypad" aria-label="テンキー"></div>
+        <p class="hint"><kbd>Space</kbd> スタート／次へ　<kbd>Enter</kbd> 確定　<kbd>B</kbd> 誤答スロー再生　<kbd>Esc</kbd> 中断<br>
+        音声が誤認識したら、テンキー／数字キーで上書きして <kbd>Enter</kbd>（自動確定は止まります）。</p>
+      </section>
+
+      <!-- result -->
+      <section id="result" aria-live="polite">
+        <div id="resultVerdict"></div>
+        <div class="result-nums">
+          <div><span class="lab">あなたの答え</span><span class="val" id="resYours">—</span></div>
+          <div><span class="lab">正解</span><span class="val" id="resCorrect">—</span></div>
+        </div>
+        <div class="result-meta" id="resMeta"></div>
+        <div id="resDiff"></div>
+        <div class="replay-list" id="replayList"></div>
+      </section>
+    </div>
+
+    <!-- settings -->
+    <aside class="panel" aria-label="設定">
+      <h2>Adaptive Mode（自動難易度調整）</h2>
+      <label class="switch">Adaptive Mode
+        <input type="checkbox" id="swAdaptive" checked>
+      </label>
+      <p class="adaptive-level" id="adaptiveLevel">Lv.1 | 4桁×3行 / 700ms</p>
+      <p class="adaptive-reason" id="adaptiveReason">直近の調整: —</p>
+      <div class="bounds" aria-label="難易度の上限・下限ロック">
+        <span></span><span class="bhead">Min</span><span class="bhead">Max</span>
+        <span class="blab">桁数</span>
+        <select id="selMinDigits" aria-label="桁数の下限"></select>
+        <select id="selMaxDigits" aria-label="桁数の上限"></select>
+        <span class="blab">口数</span>
+        <select id="selMinRows" aria-label="口数の下限"></select>
+        <select id="selMaxRows" aria-label="口数の上限"></select>
+        <span class="blab">速度</span>
+        <select id="selMinMs" aria-label="表示時間の下限（最速）"></select>
+        <select id="selMaxMs" aria-label="表示時間の上限（最遅）"></select>
+      </div>
+      <p class="note">Min＝Maxにするとその軸は固定（ロック）されます。初期値は桁数4固定・口数3〜6行・速度300〜900ms。昇格は速度→口数→桁数、降格は速度緩和→口数→桁数の順です。</p>
+      <button class="full" id="btnReview" disabled>復習キューから出題（0件）</button>
+      <div class="adaptive-history" id="adaptiveHistory"></div>
+
+      <h2>出題設定</h2>
+      <div class="field">
+        <span class="lab">桁数</span>
+        <div class="seg" id="segDigits" role="group" aria-label="桁数">
+          <button data-v="2" aria-pressed="false">2</button>
+          <button data-v="3" aria-pressed="false">3</button>
+          <button data-v="4" aria-pressed="true">4</button>
+          <button data-v="5" aria-pressed="false">5</button>
+        </div>
+      </div>
+      <div class="field">
+        <label for="rngRows">口数（行数）<output id="outRows">3 行</output></label>
+        <input type="range" id="rngRows" min="3" max="10" step="1" value="3">
+      </div>
+      <div class="field">
+        <label for="rngDisplay">1行の表示時間<output id="outDisplay">700 ms</output></label>
+        <input type="range" id="rngDisplay" min="200" max="2000" step="10" value="700">
+      </div>
+      <div class="field">
+        <label for="rngBlank">ブランク時間<output id="outBlank">250 ms</output></label>
+        <input type="range" id="rngBlank" min="0" max="1000" step="50" value="250">
+      </div>
+      <label class="switch">位取りガイド（ドット／破線）
+        <input type="checkbox" id="swGuide" checked>
+      </label>
+
+      <h2>音声解答</h2>
+      <label class="switch">音声解答を使う
+        <input type="checkbox" id="swVoice" checked>
+      </label>
+      <div class="field" style="margin-top:10px">
+        <label for="rngSilence">無音確定時間<output id="outSilence">600 ms</output></label>
+        <input type="range" id="rngSilence" min="300" max="1500" step="100" value="600">
+      </div>
+      <button class="full" id="btnMicTest">マイク確認（テスト発声）</button>
+      <p class="note" id="voiceNote">「いちまんにせんさんびゃくよんじゅうご」のような位取り読み、「1万2345」、数字の羅列読みに対応します。非対応・権限エラー時は自動でテンキー入力に切り替わります。</p>
+
+      <h2>ゴースト珠</h2>
+      <div class="field">
+        <label for="selGhostMode">減衰モード</label>
+        <select id="selGhostMode">
+          <option value="auto" selected>自動減衰（2連正解ごとに薄く・誤答で再点灯）</option>
+          <option value="fixed">固定の濃さ</option>
+          <option value="off">常時OFF（自力珠像のみ）</option>
+        </select>
+      </div>
+      <div class="field" id="ghostFixedField" style="display:none">
+        <label for="rngGhostFixed">固定の不透明度<output id="outGhostFixed">60%</output></label>
+        <input type="range" id="rngGhostFixed" min="0" max="100" step="10" value="60">
+      </div>
+      <label class="switch">解答フェーズ中もゴーストを表示
+        <input type="checkbox" id="swGhostAnswer">
+      </label>
+      <p class="note">初期設定では、最後の数字が消えるとゴーストも消えます。頭の中の珠像だけで答えるための仕様です。</p>
+    </aside>
+  </div>
+
+  <!-- log -->
+  <section class="log-zone" aria-label="トレーニングログ">
+    <div class="log-head">
+      <h2>ログ</h2>
+      <div class="btns">
+        <button id="btnExport">CSVを書き出す</button>
+        <button id="btnClearLog">クリア</button>
+      </div>
+    </div>
+    <p class="storage-status" id="storageStatus" aria-live="polite"></p>
+    <div class="log-summary" id="logSummary"></div>
+    <div id="logEmpty">まだ記録がありません。1問解くと、入力手段・レイテンシ・認識テキスト・桁別差分・連続正答・ゴースト珠の不透明度が自動で記録され、この端末に保存されます。</div>
+    <div id="logList"></div>
+  </section>
+
+  <details class="tuning">
+    <summary>XREAL AURA 実機での調整ポイント</summary>
+    <div class="body">
+      <p><b>マイク感度</b></p>
+      <ul>
+        <li>Web Speech API にはゲイン調整のAPIがないため、感度はグラス側のマイク位置と発声距離で決まります。まず「マイク確認」で「いちまんにせんさんびゃくよんじゅうご」と発声し、下部バーに正しく出るか確認してください。</li>
+        <li>誤認識が多い場合は、位取り読み（いちまん…）より数字の羅列読み（いち・に・さん・よん・ご）の方が安定することがあります。周囲の騒音が大きい環境では無音確定時間を長めにしてください。</li>
+        <li>出題中〜残像ブランク中はマイクを完全停止しているので、出題中の独り言や発声混入で誤発火することはありません。</li>
+      </ul>
+      <p><b>無音確定時間（初期値 600ms）</b></p>
+      <ul>
+        <li>発声の途中で確定してしまう場合は 800〜1000ms へ。位取り読みは「いちまん」の後に間が空きやすいので長めが安全です。</li>
+        <li>確定が遅く感じる場合は 400〜500ms へ。ただし短くしすぎると、言い直しの余地がなくなります。誤認識時はテンキーで上書きすれば自動確定は止まります。</li>
+      </ul>
+      <p><b>ゴースト珠の減衰</b></p>
+      <ul>
+        <li>自動減衰は 2連正解ごとに 100% → 60% → 30% → 0%、誤答で 100% に再点灯します。光学シースルーでは 100% でも実景に重なるため、眩しさや残像が強い場合は「固定の濃さ」で 30% 開始にしてください。</li>
+        <li>0% に到達したら表示時間を 50ms ずつ短くするか、口数を1行増やすのが次の負荷調整です。正答率 90% を目安にしてください。</li>
+        <li>「解答フェーズ中もゴーストを表示」は、珠像がまだ安定しない初期だけ ON にし、慣れたら OFF に戻すと自力保持の訓練になります。</li>
+      </ul>
+      <p><b>Adaptive Mode のチューニング定数</b>（コード冒頭の <b>ADAPTIVE</b> 定数）</p>
+      <ul>
+        <li><b>PROMOTE_STREAK = 3</b>：昇格に必要な連続正解数。停滞するなら 2、上がりすぎるなら 4 へ。</li>
+        <li><b>FAST_STREAK = 2 / FAST_LATENCY_MS = 2800</b>：速答ボーナス。レイテンシには無音確定時間が含まれるので、無音確定を延ばしたらこの値も同じだけ延ばしてください。</li>
+        <li><b>SPEED_FACTOR = 0.88</b>：昇格時の表示時間短縮率（700ms → 620ms）。きつければ 0.92、物足りなければ 0.84 へ。</li>
+        <li><b>DEMOTE_MS_ADD = 120</b>：降格時の速度緩和量。降格しても立て直せないなら 180 へ。</li>
+        <li><b>降格トリガー</b>：2連続誤答、または直近3問中2問誤答。1回目の誤答では下げず、ゴースト珠を +0.35（最大0.8）引き上げて復習キューへ入れます。昇格直後の1問はクールダウンで降格しません。</li>
+        <li><b>ROW_UP_MS_ADD = 100 / NEAR_MIN_MS = 40</b>：口数を増やすときに戻す安全マージンと、「速度が下限付近」とみなす幅です。</li>
+      </ul>
+    </div>
+  </details>
+</div>
+
+<div id="toast" aria-live="polite"></div>
+
+<!-- transcript bar -->
+<div id="transcriptBar" aria-live="polite">
+  <div class="inner">
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#7CE8FF" stroke-width="1.8" stroke-linecap="round" aria-hidden="true">
+      <rect x="9" y="3" width="6" height="11" rx="3"></rect>
+      <path d="M5.5 11.5a6.5 6.5 0 0 0 13 0"></path>
+      <path d="M12 18v3"></path>
+    </svg>
+    <span id="micStateText">マイク待機</span>
+    <span id="transcriptText" class="placeholder">認識テキストはここに表示されます</span>
+    <span id="parsedPreview"></span>
+  </div>
+</div>
+
+<script>
+"use strict";
+/* ============================================================
+   珠像同期フラッシュ暗算 MVP v0.1
+   調整定数: GHOST_STEP（何連正解で1段減衰するか）/ REPLAY_RATE
+   ============================================================ */
+var GHOST_LEVELS = [1.0, 0.6, 0.3, 0.0];
+var GHOST_STEP = 2;          // 2連正解ごとに 100→60→30→0
+var REPLAY_RATE = 0.5;       // スロー再生の倍率
+var AFTERGLOW_MS = 420;      // 最後の数字が消えてから解答フェーズまでの残像ブランク
+var READY_MS = 650;
+
+/* ============================================================
+   Adaptive Mode 調整定数（自分の限界に合わせてここをチューニング）
+   PROMOTE_STREAK : 昇格に必要な連続正解数
+   FAST_STREAK / FAST_LATENCY_MS : 速答ボーナス（このms以内の正解が
+                     FAST_STREAK 連続で昇格。無音確定時間を含む）
+   SPEED_FACTOR   : 昇格時の表示時間短縮率（displayMs × 0.88）
+   NEAR_MIN_MS    : 「速度が下限付近」とみなし口数昇格へ移る幅
+   ROW_UP_MS_ADD  : 口数+1 のときに戻す安全マージン
+   DEMOTE_MS_ADD  : 降格時の速度緩和量
+   GHOST_BOOST / GHOST_BOOST_MAX : 1回目の誤答でゴーストを引き上げる量と上限
+   COOLDOWN_QUESTIONS : 昇格直後に降格しない問題数（チャタリング防止）
+   ============================================================ */
+var ADAPTIVE = {
+  PROMOTE_STREAK:3,
+  FAST_STREAK:2,
+  FAST_LATENCY_MS:2800,
+  SPEED_FACTOR:0.88,
+  NEAR_MIN_MS:40,
+  ROW_UP_MS_ADD:100,
+  DEMOTE_MS_ADD:120,
+  GHOST_BOOST:0.35,
+  GHOST_BOOST_MAX:0.8,
+  COOLDOWN_QUESTIONS:1,
+  DEMOTE_CONSECUTIVE_WRONG:2,   // 降格トリガー: 連続誤答
+  DEMOTE_RECENT_WRONG:2         // 降格トリガー: 直近3問中の誤答数
+};
+
+var $ = function(id){ return document.getElementById(id); };
+var els = {
+  phase:$("phaseLabel"), row:$("rowLabel"), dots:$("rowDots"), digits:$("digits"),
+  stageSub:$("stageSub"), soroban:$("soroban"), ghostPct:$("ghostPct"),
+  answer:$("answerDisplay"), prompt:$("answerPrompt"), elapsed:$("elapsed"),
+  btnStart:$("btnStart"), btnSubmit:$("btnSubmit"), btnReplay:$("btnReplay"),
+  confirmWrap:$("confirmBarWrap"), confirmBar:$("confirmBar"),
+  result:$("result"), verdict:$("resultVerdict"), resYours:$("resYours"),
+  resCorrect:$("resCorrect"), resMeta:$("resMeta"), resDiff:$("resDiff"),
+  replayList:$("replayList"),
+  statStreak:$("statStreak"), statGhost:$("statGhost"), statAcc:$("statAcc"), statLat:$("statLat"),
+  micDot:$("micDot"), micPillText:$("micPillText"), micState:$("micStateText"),
+  transcript:$("transcriptText"), parsed:$("parsedPreview"), voiceNote:$("voiceNote"),
+  transcriptInline:$("transcriptInline"), transcriptInlineText:$("transcriptInlineText"), parsedInline:$("parsedInline"),
+  logList:$("logList"), logEmpty:$("logEmpty"),
+  storageStatus:$("storageStatus"), logSummary:$("logSummary"),
+  adaptiveChip:$("adaptiveChip"), adaptiveReasonChip:$("adaptiveReasonChip"),
+  adaptiveLevel:$("adaptiveLevel"), adaptiveReason:$("adaptiveReason"),
+  adaptiveHistory:$("adaptiveHistory"), btnReview:$("btnReview"), toast:$("toast")
+};
+
+var settings = {
+  digits:4, rows:3, displayMs:700, blankMs:250, silenceMs:600,
+  guide:true, voice:true, ghostMode:"auto", ghostFixed:0.6, ghostInAnswer:false,
+  /* Adaptive Mode: デフォルトON。軸ごとのMin/Max（Min=Maxでロック）。
+     初期値: 桁数4固定 / 口数3〜6 / 速度300〜900ms */
+  adaptive:true,
+  minDigits:4, maxDigits:4, minRows:3, maxRows:6, minMs:300, maxMs:900
+};
+
+var state = {
+  phase:"idle",            // idle | ready | flashing | answering | result | replay
+  runId:0,
+  problem:null,            // {addends:[], sum, digits, rows, displayMs, blankMs, ghostOpacity}
+  lastProblem:null,
+  answerValue:"",
+  answerStartAt:0,
+  elapsedTimer:null,
+  streak:0, bestStreak:0,
+  voiceUsed:false, editedByKey:false, transcript:"",
+  submitted:false,
+  log:[],
+  ghostAdaptive:1.0,       // Adaptive時のゴースト不透明度（誤答で+0.35、最大0.8）
+  adaptive:{
+    level:1,
+    promotionStreak:0,     // 昇格判定用の連続正解（昇格でリセット）
+    fastStreak:0,          // 速答の連続数
+    promotionDelay:0,      // voice+edit による昇格延期（回数）
+    consecutiveWrong:0,
+    recentResults:[],      // 直近3問の正誤（true=正解）
+    cooldown:0,            // 昇格直後の降格保留が残っている問題数
+    diffHistory:[],        // 昇格・降格・保留の履歴（直近20件）
+    reviewQueue:[],        // 誤答問題の復習キュー
+    lastReason:"—"
+  }
+};
+
+/* ============================================================
+   ログとローカル保存（localStorage）
+   記録項目: 入力手段 / レイテンシ / transcript / 正誤 /
+             桁別差分 / 連続正答ストリーク / ゴースト珠の不透明度
+   設定・ストリークも一緒に保存し、再読み込み時に復元する。
+   保存できない環境（プライベートモード等）でも止まらず、
+   セッション内記録として動作を続ける。
+   ============================================================ */
+var STORAGE_KEY = "zhu-xiang-flash-anzan:v1";
+var MAX_LOG_ENTRIES = 200;
+var storageState = { available:true, lastSavedAt:null, restored:false };
+
+function clampNum(v, min, max, fallback){
+  v = Number(v);
+  if(!isFinite(v)) return fallback;
+  return Math.min(max, Math.max(min, v));
+}
+function sanitizeLogEntry(e){
+  if(!e || typeof e !== "object") return null;
+  if(!isFinite(Number(e.correctAnswer)) || !isFinite(Number(e.yourAnswer))) return null;
+  var method = ["voice","keypad","voice+edit"].indexOf(e.method) >= 0 ? e.method : "keypad";
+  return {
+    at: typeof e.at === "string" ? e.at : new Date().toISOString(),
+    digits: clampNum(e.digits,2,5,settings.digits),
+    rows: clampNum(e.rows,3,10,settings.rows),
+    displayMs: clampNum(e.displayMs,200,2000,settings.displayMs),
+    blankMs: clampNum(e.blankMs,0,1000,settings.blankMs),
+    addends: Array.isArray(e.addends) ? e.addends.map(Number).filter(isFinite) : [],
+    correctAnswer: Number(e.correctAnswer),
+    yourAnswer: Number(e.yourAnswer),
+    correct: !!e.correct,
+    method: method,
+    latencyMs: Math.max(0, Math.round(clampNum(e.latencyMs,0,3600000,0))),
+    transcript: typeof e.transcript === "string" ? e.transcript : "",
+    digitDiffs: Array.isArray(e.digitDiffs) ? e.digitDiffs.filter(function(d){ return d && typeof d === "object"; }).map(function(d){
+      return { place:String(d.place||""), correct:Number(d.correct)||0, yours:Number(d.yours)||0, diff:Number(d.diff)||0 };
+    }) : digitDiffs(Number(e.correctAnswer), Number(e.yourAnswer)),
+    streakAfter: Math.max(0, Math.round(clampNum(e.streakAfter,0,100000,0))),
+    ghostOpacity: clampNum(e.ghostOpacity,0,1,1),
+    ghostOpacityNext: clampNum(e.ghostOpacityNext,0,1,clampNum(e.ghostOpacity,0,1,1)),
+    inputSource: method,
+    adaptiveLevel: isFinite(Number(e.adaptiveLevel)) && e.adaptiveLevel !== null
+      ? Math.max(1, Math.round(Number(e.adaptiveLevel))) : null,
+    adjustmentReason: typeof e.adjustmentReason === "string" ? e.adjustmentReason : ""
+  };
+}
+function loadPersisted(){
+  var raw;
+  try{ raw = window.localStorage.getItem(STORAGE_KEY); }
+  catch(err){ storageState.available = false; return; }
+  if(!raw) return;
+  try{
+    var data = JSON.parse(raw);
+    if(!data || typeof data !== "object") return;
+    var s = data.settings || {};
+    settings.digits    = Math.round(clampNum(s.digits,2,5,settings.digits));
+    settings.rows      = Math.round(clampNum(s.rows,3,10,settings.rows));
+    settings.displayMs = Math.round(clampNum(s.displayMs,200,2000,settings.displayMs));
+    settings.blankMs   = Math.round(clampNum(s.blankMs,0,1000,settings.blankMs));
+    settings.silenceMs = Math.round(clampNum(s.silenceMs,300,1500,settings.silenceMs));
+    if(typeof s.guide === "boolean") settings.guide = s.guide;
+    if(typeof s.voice === "boolean") settings.voice = s.voice;
+    if(["auto","fixed","off"].indexOf(s.ghostMode) >= 0) settings.ghostMode = s.ghostMode;
+    settings.ghostFixed = clampNum(s.ghostFixed,0,1,settings.ghostFixed);
+    if(typeof s.ghostInAnswer === "boolean") settings.ghostInAnswer = s.ghostInAnswer;
+    if(typeof s.adaptive === "boolean") settings.adaptive = s.adaptive;
+    settings.minDigits = Math.round(clampNum(s.minDigits,2,5,settings.minDigits));
+    settings.maxDigits = Math.round(clampNum(s.maxDigits,2,5,settings.maxDigits));
+    settings.minRows   = Math.round(clampNum(s.minRows,3,10,settings.minRows));
+    settings.maxRows   = Math.round(clampNum(s.maxRows,3,10,settings.maxRows));
+    settings.minMs     = Math.round(clampNum(s.minMs,200,2000,settings.minMs)/100)*100;
+    settings.maxMs     = Math.round(clampNum(s.maxMs,200,2000,settings.maxMs)/100)*100;
+    if(settings.minDigits > settings.maxDigits) settings.maxDigits = settings.minDigits;
+    if(settings.minRows > settings.maxRows) settings.maxRows = settings.minRows;
+    if(settings.minMs > settings.maxMs) settings.maxMs = settings.minMs;
+    state.streak = Math.max(0, Math.round(clampNum(data.streak,0,100000,0)));
+    state.bestStreak = Math.max(state.streak, Math.round(clampNum(data.bestStreak,0,100000,0)));
+    if(Array.isArray(data.log)){
+      state.log = data.log.map(sanitizeLogEntry).filter(Boolean).slice(0, MAX_LOG_ENTRIES);
+    }
+    state.ghostAdaptive = clampNum(data.ghostAdaptive,0,1,ghostBaseForStreak(state.streak));
+    var ad = data.adaptive;
+    if(ad && typeof ad === "object"){
+      var A = state.adaptive;
+      A.level = Math.max(1, Math.round(clampNum(ad.level,1,100000,1)));
+      A.promotionStreak = Math.max(0, Math.round(clampNum(ad.promotionStreak,0,1000,0)));
+      A.fastStreak = Math.max(0, Math.round(clampNum(ad.fastStreak,0,1000,0)));
+      A.promotionDelay = Math.max(0, Math.round(clampNum(ad.promotionDelay,0,10,0)));
+      A.consecutiveWrong = Math.max(0, Math.round(clampNum(ad.consecutiveWrong,0,1000,0)));
+      A.cooldown = Math.max(0, Math.round(clampNum(ad.cooldown,0,10,0)));
+      if(Array.isArray(ad.recentResults)) A.recentResults = ad.recentResults.map(Boolean).slice(-3);
+      if(typeof ad.lastReason === "string") A.lastReason = ad.lastReason;
+      if(Array.isArray(ad.diffHistory)){
+        A.diffHistory = ad.diffHistory.filter(function(h){ return h && typeof h === "object"; })
+          .slice(0,20).map(function(h){
+            return { at:String(h.at||""), type:String(h.type||""),
+                     reason:String(h.reason||""), level:Math.max(1,Math.round(clampNum(h.level,1,100000,1))) };
+          });
+      }
+      if(Array.isArray(ad.reviewQueue)){
+        A.reviewQueue = ad.reviewQueue.filter(function(q){
+          return q && Array.isArray(q.addends) && q.addends.length &&
+                 q.addends.every(function(n){ return isFinite(Number(n)); });
+        }).slice(0,20).map(function(q){
+          var adds = q.addends.map(Number);
+          return { id:String(q.id||Math.random()), addends:adds,
+                   sum:adds.reduce(function(a,n){return a+n;},0),
+                   digits:Math.round(clampNum(q.digits,2,5,settings.digits)), at:String(q.at||"") };
+        });
+      }
+    }
+    storageState.restored = state.log.length > 0;
+    if(typeof data.savedAt === "string") storageState.lastSavedAt = data.savedAt;
+  }catch(err){ /* 壊れた保存データは無視して初期状態で開始 */ }
+}
+function persistState(){
+  if(!storageState.available){ updateStorageStatus(); return false; }
+  try{
+    var payload = {
+      version:1,
+      savedAt:new Date().toISOString(),
+      settings:settings,
+      streak:state.streak,
+      bestStreak:state.bestStreak,
+      ghostAdaptive:state.ghostAdaptive,
+      adaptive:state.adaptive,
+      log:state.log.slice(0, MAX_LOG_ENTRIES)
+    };
+    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
+    storageState.lastSavedAt = payload.savedAt;
+    updateStorageStatus();
+    return true;
+  }catch(err){
+    storageState.available = false;   // 容量超過・権限なし等。記録自体は継続する
+    updateStorageStatus();
+    return false;
+  }
+}
+function updateStorageStatus(){
+  if(!els.storageStatus) return;
+  if(!storageState.available){
+    els.storageStatus.textContent = "ローカル保存を利用できません。このセッション内のみ記録します（CSV書き出しで残せます）。";
+    return;
+  }
+  var saved = storageState.lastSavedAt
+    ? " ／ 最終保存 " + new Date(storageState.lastSavedAt).toLocaleTimeString("ja-JP",{hour:"2-digit",minute:"2-digit",second:"2-digit"})
+    : "";
+  els.storageStatus.textContent =
+    "この端末に自動保存中（localStorage） ／ 保存済み " + state.log.length + " 件" + saved +
+    (storageState.restored ? " ／ 前回の記録を復元しました" : "");
+}
+loadPersisted();
+
+/* ============================================================
+   日本語数詞パーサ
+   半角/全角数字・漢数字・位取り読み・羅列読み → 整数
+   例: いちまんにせんさんびゃくよんじゅうご / 1万2345 / 一万二千三百四十五
+       いちにさんよんご（羅列）/ ぜろ / れい
+   ============================================================ */
+var KANA_DIGITS = [
+  ["ぜろ",0],["れい",0],["いち",1],["に",2],["さん",3],["よん",4],["し",4],
+  ["ご",5],["ろく",6],["なな",7],["しち",7],["はち",8],["きゅう",9],["く",9]
+];
+var KANA_UNITS = [ ["じゅう",10],["じっ",10],["ひゃく",100],["びゃく",100],["ぴゃく",100],["せん",1000],["ぜん",1000] ];
+var KANA_LARGE = [ ["ちょう",1e12],["おく",1e8],["まん",1e4] ];
+/* 促音・連濁の複合読みは「数字+位」として先に展開する */
+var KANA_COMPOUND = [
+  ["さんびゃく",3,100],["ろっぴゃく",6,100],["はっぴゃく",8,100],
+  ["さんぜん",3,1000],["はっせん",8,1000],["いっせん",1,1000],["いっまん",1,10000]
+];
+var KANJI_DIGITS = {"〇":0,"零":0,"一":1,"二":2,"三":3,"四":4,"五":5,"六":6,"七":7,"八":8,"九":9};
+var KANJI_UNITS  = {"十":10,"百":100,"千":1000};
+var KANJI_LARGE  = {"万":1e4,"億":1e8,"兆":1e12};
+
+function normalizeText(s){
+  if(!s) return "";
+  s = String(s);
+  s = s.replace(/[０-９]/g, function(c){ return String.fromCharCode(c.charCodeAt(0)-0xFEE0); });
+  s = s.replace(/[ァ-ヶ]/g, function(c){ return String.fromCharCode(c.charCodeAt(0)-0x60); }); // カタカナ→ひらがな
+  s = s.replace(/[\s　,，、。.・「」『』()（）]/g,"");
+  s = s.replace(/^(こたえは|答えは|こたえ|答え)/,"");
+  s = s.replace(/(です|だ|円|えん)$/,"");
+  s = s.replace(/(えーと|えっと|あのー|あの|うーん|うん)/g,"");
+  s = s.replace(/ー/g,""); // 長音は読みに影響しない範囲で除去（じゅー→じゅ は下で補正）
+  s = s.replace(/じゅ(?![うっ])/g,"じゅう");
+  return s;
+}
+
+function tokenizeNumber(s){
+  var tokens = [], i = 0;
+  var vocab = [];
+  KANA_COMPOUND.forEach(function(c){ vocab.push({w:c[0], t:"compound", d:c[1], u:c[2]}); });
+  KANA_LARGE.forEach(function(c){ vocab.push({w:c[0], t:"large", v:c[1]}); });
+  KANA_UNITS.forEach(function(c){ vocab.push({w:c[0], t:"unit", v:c[1]}); });
+  KANA_DIGITS.forEach(function(c){ vocab.push({w:c[0], t:"num", v:c[1], single:true}); });
+  vocab.sort(function(a,b){ return b.w.length - a.w.length; });
+
+  while(i < s.length){
+    var ch = s[i];
+    if(ch >= "0" && ch <= "9"){
+      var j = i;
+      while(j < s.length && s[j] >= "0" && s[j] <= "9") j++;
+      var chunk = s.slice(i,j);
+      tokens.push({t:"num", v:parseInt(chunk,10), single:chunk.length===1, len:chunk.length});
+      i = j; continue;
+    }
+    if(KANJI_DIGITS.hasOwnProperty(ch)){ tokens.push({t:"num", v:KANJI_DIGITS[ch], single:true, len:1}); i++; continue; }
+    if(KANJI_UNITS.hasOwnProperty(ch)){ tokens.push({t:"unit", v:KANJI_UNITS[ch]}); i++; continue; }
+    if(KANJI_LARGE.hasOwnProperty(ch)){ tokens.push({t:"large", v:KANJI_LARGE[ch]}); i++; continue; }
+    var matched = null;
+    for(var k=0;k<vocab.length;k++){
+      if(s.substr(i, vocab[k].w.length) === vocab[k].w){ matched = vocab[k]; break; }
+    }
+    if(!matched) return null; // 未知の文字が混ざる場合は誤確定を避けて null
+    if(matched.t === "compound"){
+      tokens.push({t:"num", v:matched.d, single:true, len:1});
+      if(matched.u >= 10000) tokens.push({t:"large", v:matched.u});
+      else tokens.push({t:"unit", v:matched.u});
+    } else if(matched.t === "num"){
+      tokens.push({t:"num", v:matched.v, single:true, len:1});
+    } else {
+      tokens.push({t:matched.t, v:matched.v});
+    }
+    i += matched.w.length;
+  }
+  return tokens;
+}
+
+function parseJapaneseNumber(raw){
+  var s = normalizeText(raw);
+  if(!s) return null;
+  var negative = false;
+  if(s.indexOf("まいなす") === 0){ negative = true; s = s.slice(4); }
+  if(s[0] === "-"){ negative = true; s = s.slice(1); }
+  var tokens = tokenizeNumber(s);
+  if(!tokens || !tokens.length) return null;
+
+  /* 羅列読み: 位の語が一切ない単数字の並びは桁として連結（いちにさん→123） */
+  var allSingle = tokens.every(function(t){ return t.t==="num" && t.single; });
+  if(allSingle && tokens.length > 1){
+    var str = tokens.map(function(t){ return String(t.v); }).join("");
+    return (negative?-1:1) * parseInt(str,10);
+  }
+
+  var result = 0, section = 0, pending = null;
+  for(var i=0;i<tokens.length;i++){
+    var tk = tokens[i];
+    if(tk.t === "num"){
+      if(pending === null) pending = tk.v;
+      else pending = pending * Math.pow(10, tk.len || 1) + tk.v; // 数字の連続は連結
+    } else if(tk.t === "unit"){
+      section += (pending === null ? 1 : pending) * tk.v;
+      pending = null;
+    } else if(tk.t === "large"){
+      section += (pending === null ? 0 : pending);
+      if(section === 0) section = 1;
+      result += section * tk.v;
+      section = 0; pending = null;
+    }
+  }
+  section += (pending === null ? 0 : pending);
+  var total = result + section;
+  return negative ? -total : total;
+}
+
+/* ============================================================
+   表示まわり
+   ============================================================ */
+var PLACE_NAMES = ["一","十","百","千","万","十万","百万"];
+function fmt(n){ return Number(n).toLocaleString("ja-JP"); }
+
+function renderDigits(text, cols){
+  /* cols 桁の固定セルに右詰めで描画。空文字なら全セル空白（アンカー維持） */
+  var str = text === null || text === undefined ? "" : String(text);
+  var html = "";
+  for(var i=0;i<cols;i++){
+    var posFromRight = cols - 1 - i;
+    var ch = str.length > posFromRight ? str[str.length-1-posFromRight] : "";
+    html += '<span class="cell' + (ch==="" ? " blank" : "") + '">' +
+      '<span class="place">' + (PLACE_NAMES[posFromRight]||"") + '</span>' +
+      '<span class="glyph">' + (ch==="" ? "0" : ch) + '</span>' +
+      '<span class="guide-dot"></span></span>';
+  }
+  els.digits.innerHTML = html;
+  els.digits.classList.toggle("guides-off", !settings.guide);
+}
+
+function sorobanCols(){
+  var sumDigits = state.problem ? String(state.problem.sum).length : settings.digits;
+  return Math.max(settings.digits, sumDigits);
+}
+
+function renderSoroban(value, opacity){
+  var cols = sorobanCols();
+  var str = String(Math.max(0, value||0)).padStart(cols,"0");
+  var html = "";
+  for(var i=0;i<cols;i++){
+    var d = parseInt(str[i],10);
+    var five = d >= 5, ones = d % 5;
+    var posFromRight = cols - 1 - i;
+    html += '<div class="col"><div class="rod"></div><div class="top-zone">' +
+      '<div class="bead' + (five?" on":"") + '" style="top:' + (five?20:1) + 'px"></div></div>' +
+      '<div class="beam"></div><div class="bot-zone">';
+    for(var b=0;b<4;b++){
+      var on = b < ones;
+      var top = on ? 3 + b*22 : 106 - (4-b)*22 + 1;
+      html += '<div class="bead' + (on?" on":"") + '" style="top:' + top + 'px"></div>';
+    }
+    html += '</div><div class="col-label">' + (PLACE_NAMES[posFromRight]||"") + '</div></div>';
+  }
+  els.soroban.innerHTML = html;
+  els.soroban.style.opacity = String(opacity);
+  var pct = Math.round(opacity*100) + "%";
+  els.ghostPct.textContent = pct;
+}
+
+function ghostBaseForStreak(streak){
+  var level = Math.min(GHOST_LEVELS.length-1, Math.floor(streak / GHOST_STEP));
+  return GHOST_LEVELS[level];
+}
+function ghostOpacityForStreak(streak){
+  if(settings.ghostMode === "off") return 0;
+  if(settings.ghostMode === "fixed") return settings.ghostFixed;
+  /* Adaptive時は状態保持型: 誤答で+0.35（最大0.8）まで引き上げ、
+     GHOST_STEP連正解ごとに1段減衰する（全点灯へは戻さない） */
+  if(settings.adaptive) return state.ghostAdaptive;
+  return ghostBaseForStreak(streak);
+}
+function currentGhostOpacity(){ return ghostOpacityForStreak(state.streak); }
+/* 採点後のゴースト不透明度。Adaptive+自動減衰のときだけ状態を進める */
+function nextGhostOpacity(correct, problemGhost){
+  if(settings.ghostMode === "off") return 0;
+  if(settings.ghostMode === "fixed") return settings.ghostFixed;
+  if(!settings.adaptive) return ghostBaseForStreak(state.streak);
+  if(!correct){
+    state.ghostAdaptive = Math.min(ADAPTIVE.GHOST_BOOST_MAX, problemGhost + ADAPTIVE.GHOST_BOOST);
+  } else if(state.streak > 0 && state.streak % GHOST_STEP === 0){
+    var lower = GHOST_LEVELS.filter(function(v){ return v < problemGhost - 0.01; });
+    state.ghostAdaptive = lower.length ? Math.max.apply(null, lower) : 0;
+  } else {
+    state.ghostAdaptive = problemGhost;
+  }
+  return state.ghostAdaptive;
+}
+
+function renderDots(total, doneIdx){
+  var html = "";
+  for(var i=0;i<total;i++){
+    html += '<span class="' + (i<doneIdx ? "done" : (i===doneIdx ? "now" : "")) + '"></span>';
+  }
+  els.dots.innerHTML = html;
+}
+
+function setPhaseLabel(main, sub){
+  els.phase.textContent = main;
+  if(sub !== undefined) els.stageSub.innerHTML = sub;
+}
+
+function renderAnswer(){
+  if(state.answerValue){
+    els.answer.classList.remove("empty");
+    els.answer.textContent = fmt(parseInt(state.answerValue,10));
+  } else {
+    els.answer.classList.add("empty");
+    els.answer.innerHTML = state.phase === "answering" ? '<span class="caret"></span>' : "—";
+  }
+  els.btnSubmit.disabled = !(state.phase === "answering" && state.answerValue);
+}
+
+function renderStats(){
+  els.statStreak.textContent = state.streak;
+  els.statGhost.textContent = Math.round(currentGhostOpacity()*100) + "%";
+  updateAdaptiveUI();
+  if(state.log.length){
+    var ok = state.log.filter(function(e){return e.correct;}).length;
+    els.statAcc.textContent = Math.round(ok/state.log.length*100) + "% (" + ok + "/" + state.log.length + ")";
+    var avg = state.log.reduce(function(a,e){return a+e.latencyMs;},0)/state.log.length;
+    els.statLat.textContent = (avg/1000).toFixed(2) + "s";
+  } else {
+    els.statAcc.textContent = "—"; els.statLat.textContent = "—";
+  }
+}
+
+function escapeHtml(s){
+  return String(s).replace(/[&<>"']/g, function(c){
+    return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c];
+  });
+}
+
+/* ============================================================
+   Adaptive Mode（自動難易度調整）
+   昇格: 速度 → 口数 → 桁数 ／ 降格: 速度緩和 → 口数 → 桁数
+   ============================================================ */
+function difficultyLabel(){
+  return "Lv." + state.adaptive.level + " | " + settings.digits + "桁×" +
+         settings.rows + "行 / " + settings.displayMs + "ms";
+}
+function updateAdaptiveUI(){
+  if(!els.adaptiveChip) return;
+  var label = difficultyLabel();
+  els.adaptiveChip.textContent = (settings.adaptive ? "" : "手動 ") + label;
+  els.adaptiveReasonChip.textContent = "調整: " + state.adaptive.lastReason;
+  els.adaptiveLevel.textContent = label;
+  els.adaptiveReason.textContent = "直近の調整: " + state.adaptive.lastReason +
+    (settings.adaptive && state.adaptive.cooldown > 0 ? "（クールダウン中）" : "") +
+    (settings.adaptive && state.adaptive.promotionDelay > 0
+      ? "（昇格延期 " + state.adaptive.promotionDelay + "回分）" : "");
+  var n = state.adaptive.reviewQueue.length;
+  els.btnReview.textContent = "復習キューから出題（" + n + "件）";
+  var busy = ["ready","flashing","answering","replay"].indexOf(state.phase) >= 0;
+  els.btnReview.disabled = busy || n === 0;
+  var hist = state.adaptive.diffHistory.slice(0,3);
+  els.adaptiveHistory.innerHTML = hist.length
+    ? "<b>調整履歴</b><br>" + hist.map(function(h){
+        var mark = h.type === "promote" ? "▲" : (h.type === "demote" ? "▼" : "—");
+        return mark + " Lv." + h.level + " " + escapeHtml(h.reason);
+      }).join("<br>")
+    : "";
+}
+var toastTimer = null;
+function showToast(text, isDown){
+  els.toast.textContent = text;
+  els.toast.className = "show" + (isDown ? " down" : "");
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(function(){ els.toast.className = ""; }, 2800);
+}
+/* 現在値をMin/Maxの範囲へ収める（ロック軸は固定される）。変更があればtrue */
+function enforceAdaptiveBounds(){
+  if(!settings.adaptive) return false;
+  var before = [settings.digits, settings.rows, settings.displayMs].join(",");
+  settings.digits = Math.min(settings.maxDigits, Math.max(settings.minDigits, settings.digits));
+  settings.rows = Math.min(settings.maxRows, Math.max(settings.minRows, settings.rows));
+  settings.displayMs = Math.min(settings.maxMs, Math.max(settings.minMs, settings.displayMs));
+  return before !== [settings.digits, settings.rows, settings.displayMs].join(",");
+}
+function recordDiffHistory(type, reason){
+  state.adaptive.diffHistory.unshift({
+    at:new Date().toISOString(), type:type, reason:reason, level:state.adaptive.level
+  });
+  if(state.adaptive.diffHistory.length > 20) state.adaptive.diffHistory.length = 20;
+}
+/* 1ステップ昇格。実際に変わったら {toast, detail}、上限なら null */
+function applyPromotion(){
+  var s = settings;
+  if(s.displayMs > s.minMs + ADAPTIVE.NEAR_MIN_MS){
+    var oldMs = s.displayMs;
+    s.displayMs = Math.max(s.minMs, Math.round(s.displayMs * ADAPTIVE.SPEED_FACTOR / 10) * 10);
+    if(s.displayMs >= oldMs) s.displayMs = Math.max(s.minMs, oldMs - 10);
+    return { toast:"▲ 速度UP: " + oldMs + "ms → " + s.displayMs + "ms", detail:"速度短縮" };
+  }
+  if(s.rows < s.maxRows){
+    s.rows += 1;
+    s.displayMs = Math.min(s.maxMs, s.displayMs + ADAPTIVE.ROW_UP_MS_ADD);
+    return { toast:"▲ 口数UP: " + s.rows + "行（速度は " + s.displayMs + "ms に戻して安全マージン）",
+             detail:"口数+1" };
+  }
+  if(s.displayMs > s.minMs){
+    var oldMs2 = s.displayMs;
+    s.displayMs = s.minMs;
+    return { toast:"▲ 速度UP: " + oldMs2 + "ms → " + s.displayMs + "ms", detail:"速度短縮" };
+  }
+  if(s.digits < s.maxDigits){
+    s.digits += 1;
+    s.rows = s.minRows;
+    s.displayMs = Math.min(s.maxMs, Math.max(s.minMs, s.minMs + 250));
+    return { toast:"▲ 桁数UP: " + s.digits + "桁（口数 " + s.rows + "行・" + s.displayMs + "ms から再開）",
+             detail:"桁数+1" };
+  }
+  return null;
+}
+/* 1ステップ降格。実際に変わったら {toast, detail}、下限なら null */
+function applyDemotion(){
+  var s = settings;
+  if(s.displayMs < s.maxMs){
+    var oldMs = s.displayMs;
+    s.displayMs = Math.min(s.maxMs, s.displayMs + ADAPTIVE.DEMOTE_MS_ADD);
+    return { toast:"▼ 速度緩和: " + oldMs + "ms → " + s.displayMs + "ms", detail:"速度緩和" };
+  }
+  if(s.rows > s.minRows){
+    s.rows -= 1;   // displayMs は上限（最遅）のまま余裕を持たせる
+    return { toast:"▼ 口数DOWN: " + s.rows + "行（速度は " + s.displayMs + "ms のまま）",
+             detail:"口数-1" };
+  }
+  if(s.digits > s.minDigits){
+    s.digits -= 1;
+    return { toast:"▼ 桁数DOWN: " + s.digits + "桁", detail:"桁数-1" };
+  }
+  return null;
+}
+/*
+  採点直後に呼ぶ調整判定。戻り値 {reason, toast, toastDown}
+  - 正解: promotionStreak / fastStreak を進め、閾値で昇格
+  - voice+edit の正解: 誤認識ガード（連続誤答リセット＋昇格を1回分延期）
+  - 誤答: 復習キューへ。降格は2連続 or 直近3問中2問のときだけ。
+          昇格直後のクールダウン中は降格せず、その誤答は降格判定から外す
+*/
+function adaptiveOnAnswer(correct, method, latencyMs, problem){
+  var A = state.adaptive;
+  if(!settings.adaptive){
+    A.lastReason = "Adaptive OFF（手動）";
+    return { reason:A.lastReason, toast:null, toastDown:false };
+  }
+  var wasCooldown = A.cooldown > 0;
+  var result = { reason:"", toast:null, toastDown:false };
+
+  if(correct){
+    A.consecutiveWrong = 0;
+    A.recentResults.push(true);
+    A.promotionStreak += 1;
+    var isFast = latencyMs <= ADAPTIVE.FAST_LATENCY_MS && method !== "voice+edit";
+    A.fastStreak = isFast ? A.fastStreak + 1 : 0;
+    if(method === "voice+edit"){
+      /* 誤認識ガード: 正解扱いだが昇格は1回分遅らせる */
+      A.promotionDelay = Math.min(2, A.promotionDelay + 1);
+    }
+    var needStreak = ADAPTIVE.PROMOTE_STREAK + A.promotionDelay;
+    var needFast = ADAPTIVE.FAST_STREAK + A.promotionDelay;
+    var trigger = null;
+    if(A.promotionStreak >= needStreak) trigger = A.promotionStreak + "連続正解";
+    else if(A.fastStreak >= needFast && A.promotionStreak >= needFast)
+      trigger = "速答" + A.fastStreak + "連続（" + latencyMs + "ms）";
+
+    if(trigger){
+      var up = applyPromotion();
+      A.promotionStreak = 0; A.fastStreak = 0; A.promotionDelay = 0;
+      if(up){
+        A.level += 1;
+        A.cooldown = ADAPTIVE.COOLDOWN_QUESTIONS;
+        result.reason = trigger + " → " + up.detail;
+        result.toast = up.toast + "（Lv." + A.level + "）";
+        recordDiffHistory("promote", result.reason);
+      } else {
+        result.reason = trigger + " → 上限到達（ロック範囲内）";
+        result.toast = "上限到達: " + difficultyLabel();
+        recordDiffHistory("hold", result.reason);
+      }
+    } else if(method === "voice+edit"){
+      result.reason = "音声＋手修正で正解 → 昇格を1回分延期";
+    } else {
+      result.reason = "正解（昇格まであと" + Math.max(1, needStreak - A.promotionStreak) + "問）";
+    }
+  } else {
+    A.promotionStreak = 0; A.fastStreak = 0; A.promotionDelay = 0;
+    /* 復習キューへ（同じ問題の重複は入れない） */
+    var key = problem.addends.join("+");
+    var queued = A.reviewQueue.some(function(q){ return q.addends.join("+") === key; });
+    if(!queued){
+      A.reviewQueue.push({ id:String(Date.now()) + "-" + Math.random().toString(36).slice(2,7),
+        addends:problem.addends.slice(), sum:problem.sum, digits:problem.digits,
+        at:new Date().toISOString() });
+      if(A.reviewQueue.length > 20) A.reviewQueue.shift();
+    }
+    if(wasCooldown){
+      /* クールダウン: 昇格直後の1問では降格せず、この誤答は判定から外す */
+      A.consecutiveWrong = 0;
+      A.recentResults = [];
+      result.reason = "昇格直後クールダウン → 降格保留・復習キューへ";
+      result.toast = "クールダウン中: 難易度は維持（復習キュー " + A.reviewQueue.length + "件）";
+      recordDiffHistory("hold", result.reason);
+    } else {
+      A.consecutiveWrong += 1;
+      A.recentResults.push(false);
+      var recentWrong = A.recentResults.slice(-3).filter(function(r){ return !r; }).length;
+      var demoteTrigger = null;
+      if(A.consecutiveWrong >= ADAPTIVE.DEMOTE_CONSECUTIVE_WRONG)
+        demoteTrigger = A.consecutiveWrong + "連続誤答";
+      else if(recentWrong >= ADAPTIVE.DEMOTE_RECENT_WRONG)
+        demoteTrigger = "直近3問中" + recentWrong + "問誤答";
+
+      if(demoteTrigger){
+        var down = applyDemotion();
+        A.consecutiveWrong = 0;
+        A.recentResults = [];
+        if(down){
+          A.level = Math.max(1, A.level - 1);
+          result.reason = demoteTrigger + " → " + down.detail;
+          result.toast = down.toast + "（Lv." + A.level + "）";
+          result.toastDown = true;
+          recordDiffHistory("demote", result.reason);
+        } else {
+          result.reason = demoteTrigger + " → 下限到達（ロック範囲内）";
+          result.toast = "下限到達: " + difficultyLabel();
+          result.toastDown = true;
+          recordDiffHistory("hold", result.reason);
+        }
+      } else {
+        result.reason = "1回目の誤答 → ゴースト珠を引き上げ・復習キューへ";
+        result.toast = "誤答: ゴースト珠 " + Math.round(currentGhostOpacity()*100) +
+                       "%・復習キュー " + A.reviewQueue.length + "件";
+        result.toastDown = true;
+      }
+    }
+  }
+  A.recentResults = A.recentResults.slice(-3);
+  /* クールダウンは昇格の次の1問で消費する（昇格した問題自体では減らさない。
+     昇格直後の1問で再昇格することは閾値上あり得ない） */
+  if(wasCooldown) A.cooldown = Math.max(0, A.cooldown - 1);
+  A.lastReason = result.reason;
+  return result;
+}
+
+/* ============================================================
+   音声認識エンジン（フェーズ制御つき）
+   出題中は完全停止 → 解答フェーズ開始の瞬間に自動リスニング
+   ============================================================ */
+var SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition || null;
+var rec = null;
+var voice = {
+  supported: !!SpeechRec,
+  available: !!SpeechRec,   // 権限エラー等で false になるとテンキーへフォールバック
+  wantListening:false,
+  testMode:false,
+  finalText:"",
+  silenceTimer:null,
+  restartTimer:null,
+  errorNote:""
+};
+
+function setTranscript(text, isPlaceholder){
+  els.transcript.textContent = text;
+  els.transcript.classList.toggle("placeholder", !!isPlaceholder);
+  els.transcriptInlineText.textContent = text;
+  els.transcriptInline.classList.toggle("placeholder", !!isPlaceholder);
+}
+function setParsed(text){
+  els.parsed.textContent = text;
+  els.parsedInline.textContent = text;
+}
+function setMicUI(mode, pillText, stateText){
+  els.micDot.className = "micdot " + mode;
+  els.micPillText.textContent = pillText;
+  els.micState.textContent = stateText;
+}
+function micIdleUI(){
+  if(!settings.voice){ setMicUI("off","音声OFF（テンキー入力）","マイク停止"); return; }
+  if(!voice.supported){ setMicUI("err","音声非対応（テンキー入力）","音声非対応"); return; }
+  if(!voice.available){ setMicUI("err","マイク不可（テンキー入力）","マイク不可"); return; }
+  setMicUI("off","マイク待機","マイク待機");
+}
+
+function ensureRecognition(){
+  if(rec || !SpeechRec) return rec;
+  rec = new SpeechRec();
+  rec.lang = "ja-JP";
+  rec.interimResults = true;
+  rec.continuous = true;
+  rec.maxAlternatives = 3;
+
+  rec.onresult = function(ev){
+    if(state.phase !== "answering" && !voice.testMode) return; // 出題中の結果は捨てる
+    var interim = "", gotFinal = false;
+    for(var i=ev.resultIndex;i<ev.results.length;i++){
+      var res = ev.results[i];
+      if(res.isFinal){
+        gotFinal = true;
+        var chosen = res[0].transcript;
+        for(var a=0;a<res.length;a++){
+          if(parseJapaneseNumber(res[a].transcript) !== null){ chosen = res[a].transcript; break; }
+        }
+        voice.finalText = (voice.finalText + " " + chosen).trim();
+      } else {
+        interim += res[0].transcript;
+      }
+    }
+    var display = (voice.finalText + (interim ? " " + interim : "")).trim();
+    if(display) onVoiceText(display, gotFinal);
+  };
+
+  rec.onerror = function(ev){
+    var err = ev.error || "";
+    if(err === "aborted" || err === "no-speech") return; // 想定内。onend 側で再開判断
+    if(err === "not-allowed" || err === "service-not-allowed"){
+      voice.available = false; voice.wantListening = false; voice.testMode = false;
+      voice.errorNote = "マイク権限が許可されていません。ブラウザ／グラスのマイク許可を確認してください。テンキー入力で続けられます。";
+      setMicUI("err","マイク未許可（テンキー入力）","マイク未許可");
+      els.voiceNote.textContent = voice.errorNote;
+      els.prompt.innerHTML = "マイクが使えないため<span class='cyan'>テンキー</span>で答えてください。";
+    } else if(err === "audio-capture"){
+      voice.available = false; voice.wantListening = false; voice.testMode = false;
+      setMicUI("err","マイクが見つかりません（テンキー入力）","マイクなし");
+      els.voiceNote.textContent = "マイクデバイスが見つかりませんでした。テンキー入力で続けられます。";
+    } else if(err === "network"){
+      setMicUI("err","音声認識ネットワークエラー","認識エラー");
+      els.voiceNote.textContent = "音声認識サービスに接続できませんでした。この問題はテンキーで答えてください（次の問題で再試行します）。";
+    }
+  };
+
+  rec.onend = function(){
+    if(voice.wantListening && state.phase === "answering" && !state.submitted && voice.available){
+      voice.restartTimer = setTimeout(function(){
+        if(voice.wantListening && state.phase === "answering") startRecognition();
+      }, 200);
+    } else if(voice.testMode){
+      voice.testMode = false;
+      micIdleUI();
+    }
+  };
+  return rec;
+}
+
+function startRecognition(){
+  if(!settings.voice || !voice.supported || !voice.available) return false;
+  ensureRecognition();
+  try{ rec.start(); return true; }
+  catch(e){ return false; } // 既に開始済み等
+}
+function stopRecognition(abort){
+  voice.wantListening = false;
+  clearTimeout(voice.restartTimer);
+  clearSilenceTimer();
+  if(rec){
+    try{ abort ? rec.abort() : rec.stop(); }catch(e){}
+  }
+}
+
+function onVoiceText(text, isFinal){
+  state.transcript = text;
+  setTranscript(text, false);
+  var parsed = parseJapaneseNumber(text);
+  if(parsed !== null && parsed >= 0){
+    setParsed("= " + fmt(parsed));
+    if(state.phase === "answering"){
+      state.answerValue = String(parsed);
+      state.voiceUsed = true;
+      state.editedByKey = false;
+      renderAnswer();
+      armSilenceTimer(); // 無音が続けば自動採点（言い直し・上書きで解除）
+    }
+  } else {
+    setParsed("");
+    if(state.phase === "answering") armSilenceTimer(true);
+  }
+  if(voice.testMode && isFinal){
+    setTimeout(function(){ stopRecognition(false); voice.testMode=false; micIdleUI(); }, 400);
+  }
+}
+
+function armSilenceTimer(noValue){
+  clearSilenceTimer();
+  if(state.phase !== "answering" || state.submitted) return;
+  /* 確定カウントダウン表示 */
+  els.confirmWrap.style.visibility = noValue ? "hidden" : "visible";
+  if(!noValue){
+    els.confirmBar.style.transition = "none";
+    els.confirmBar.style.transform = "scaleX(1)";
+    void els.confirmBar.offsetWidth;
+    els.confirmBar.style.transition = "transform " + settings.silenceMs + "ms linear";
+    els.confirmBar.style.transform = "scaleX(0)";
+  }
+  voice.silenceTimer = setTimeout(function(){
+    els.confirmWrap.style.visibility = "hidden";
+    if(state.phase === "answering" && !state.submitted && state.answerValue && state.voiceUsed && !state.editedByKey){
+      submitAnswer();
+    }
+  }, settings.silenceMs);
+}
+function clearSilenceTimer(){
+  clearTimeout(voice.silenceTimer);
+  els.confirmWrap.style.visibility = "hidden";
+}
+
+function beginListening(){
+  voice.finalText = "";
+  state.transcript = "";
+  setTranscript("聞き取り中… 答えを声に出してください", true);
+  setParsed("");
+  if(!settings.voice){
+    setMicUI("off","音声OFF（テンキー入力）","マイク停止");
+    els.prompt.innerHTML = "<span class='cyan'>テンキー</span>で答えてください。";
+    return;
+  }
+  if(!voice.supported){
+    setMicUI("err","音声非対応（テンキー入力）","音声非対応");
+    els.prompt.innerHTML = "この環境は音声認識に非対応です。<span class='cyan'>テンキー</span>で答えてください。";
+    els.voiceNote.textContent = "SpeechRecognition 非対応の環境です。テンキー／キーボード入力で全機能が使えます。";
+    return;
+  }
+  if(!voice.available){
+    setMicUI("err","マイク不可（テンキー入力）","マイク不可");
+    els.prompt.innerHTML = "マイクが使えないため<span class='cyan'>テンキー</span>で答えてください。";
+    return;
+  }
+  voice.wantListening = true;
+  var ok = startRecognition();
+  if(ok){
+    setMicUI("live","聞き取り中","聞き取り中");
+    els.prompt.innerHTML = "答えを<span class='cyan'>声</span>で。無音 " + settings.silenceMs + "ms で自動確定します。";
+  } else {
+    setMicUI("err","マイク開始失敗（テンキー入力）","開始失敗");
+    els.prompt.innerHTML = "マイクを開始できませんでした。<span class='cyan'>テンキー</span>で答えてください。";
+  }
+}
+
+/* ============================================================
+   出題エンジン
+   ============================================================ */
+function sleep(ms, runId){
+  return new Promise(function(resolve){
+    setTimeout(function(){ resolve(state.runId === runId); }, ms);
+  });
+}
+
+function genProblem(reviewItem){
+  if(reviewItem && Array.isArray(reviewItem.addends) && reviewItem.addends.length){
+    /* 復習問題: 同じ加数を順序だけシャッフルして再出題（速度は現在の難易度） */
+    var adds = reviewItem.addends.slice();
+    for(var i=adds.length-1;i>0;i--){
+      var j = Math.floor(Math.random()*(i+1));
+      var t = adds[i]; adds[i] = adds[j]; adds[j] = t;
+    }
+    return {
+      addends:adds, sum:adds.reduce(function(a,n){return a+n;},0),
+      digits:reviewItem.digits || settings.digits, rows:adds.length,
+      displayMs:settings.displayMs, blankMs:settings.blankMs,
+      ghostOpacity:currentGhostOpacity(), isReview:true
+    };
+  }
+  var min = Math.pow(10, settings.digits-1), max = Math.pow(10, settings.digits)-1;
+  var addends = [], sum = 0;
+  for(var k=0;k<settings.rows;k++){
+    var n = min + Math.floor(Math.random()*(max-min+1));
+    addends.push(n); sum += n;
+  }
+  return {
+    addends:addends, sum:sum,
+    digits:settings.digits, rows:settings.rows,
+    displayMs:settings.displayMs, blankMs:settings.blankMs,
+    ghostOpacity:currentGhostOpacity(), isReview:false
+  };
+}
+
+function setControlsEnabled(enabled){
+  ["rngRows","rngDisplay","rngBlank","rngSilence","selGhostMode","rngGhostFixed","swGuide","swVoice","swGhostAnswer",
+   "swAdaptive","selMinDigits","selMaxDigits","selMinRows","selMaxRows","selMinMs","selMaxMs"]
+    .forEach(function(id){ $(id).disabled = !enabled; });
+  document.querySelectorAll("#segDigits button").forEach(function(b){ b.disabled = !enabled; });
+  updateAdaptiveUI();
+}
+
+async function startProblem(reviewItem){
+  /* ボタンのclickイベント等、復習アイテム以外の引数は無視する */
+  var review = (reviewItem && Array.isArray(reviewItem.addends)) ? reviewItem : null;
+  var runId = ++state.runId;
+  stopRecognition(true);           // 出題中はマイク完全停止（発声混入・誤発火防止）
+  voice.testMode = false;
+  if(enforceAdaptiveBounds()) syncSettingsControls();
+  if(review){
+    state.adaptive.reviewQueue = state.adaptive.reviewQueue.filter(function(q){ return q.id !== review.id; });
+  }
+  state.problem = genProblem(review);
+  state.phase = "ready";
+  state.answerValue = ""; state.voiceUsed = false; state.editedByKey = false;
+  state.transcript = ""; state.submitted = false;
+  els.result.classList.remove("show");
+  els.replayList.classList.remove("show");
+  els.btnStart.disabled = true;
+  els.btnReplay.disabled = true;
+  setControlsEnabled(false);
+  renderAnswer(); renderStats();
+  els.elapsed.textContent = "";
+  setTranscript("出題中はマイク停止中です", true);
+  setParsed("");
+  setMicUI("off","マイク停止中（出題中）","マイク停止");
+
+  var p = state.problem, cols = sorobanCols();
+  renderDots(p.rows, -1);
+  els.row.textContent = (p.isReview ? "復習 " : "") + p.digits + "桁 × " + p.rows + "行 / " + p.displayMs + "ms";
+  renderDigits(null, cols);
+  renderSoroban(0, p.ghostOpacity);
+  setPhaseLabel("構えて", "珠像をゼロに。視線は中央のセンターラインへ。");
+  if(!await sleep(READY_MS, runId)) return;
+
+  state.phase = "flashing";
+  var cumulative = 0;
+  for(var i=0;i<p.addends.length;i++){
+    cumulative += p.addends[i];
+    renderDigits(p.addends[i], cols);
+    renderSoroban(cumulative, p.ghostOpacity);   // ゴースト珠を累積珠像に同期
+    renderDots(p.rows, i);
+    els.row.textContent = (i+1) + " / " + p.rows + " 行";
+    setPhaseLabel("出題中", "");
+    if(!await sleep(p.displayMs, runId)) return;
+    renderDigits(null, cols);                    // ブランク（セルは残しアンカー維持）
+    renderDots(p.rows, i+1);
+    if(i < p.addends.length-1){
+      if(!await sleep(p.blankMs, runId)) return;
+    }
+  }
+  /* 残像ブランク: 最後の数字が消えた後、少し置いてから解答フェーズへ */
+  setPhaseLabel("残像ブランク", "珠像を保持。まだ発声しない。");
+  if(!await sleep(AFTERGLOW_MS, runId)) return;
+  beginAnswerPhase(cumulative);
+}
+
+function beginAnswerPhase(finalCumulative){
+  state.phase = "answering";
+  state.answerStartAt = performance.now();
+  setPhaseLabel("解答フェーズ", "");
+  els.row.textContent = state.problem.digits + "桁 × " + state.problem.rows + "行";
+  renderDots(state.problem.rows, state.problem.rows);
+  if(settings.ghostInAnswer){
+    renderSoroban(finalCumulative, state.problem.ghostOpacity);
+  } else {
+    renderSoroban(finalCumulative, 0);   // 解答中はゴーストを消し、自力珠像で答える
+    els.ghostPct.textContent = Math.round(state.problem.ghostOpacity*100) + "%（解答中は非表示）";
+  }
+  renderAnswer();
+  clearInterval(state.elapsedTimer);
+  state.elapsedTimer = setInterval(function(){
+    if(state.phase !== "answering"){ clearInterval(state.elapsedTimer); return; }
+    els.elapsed.textContent = ((performance.now()-state.answerStartAt)/1000).toFixed(1) + " s";
+  }, 100);
+  beginListening();   // ← 最後の数字が消えた瞬間に自動リスニング開始
+}
+
+function digitDiffs(correct, yours){
+  var c = String(correct), y = String(yours).padStart(c.length,"0");
+  if(y.length > c.length) y = y.slice(y.length - c.length);
+  var rows = [];
+  for(var i=0;i<c.length;i++){
+    var pos = c.length-1-i;
+    rows.push({
+      place: (typeof PLACE_NAMES !== "undefined" && PLACE_NAMES[pos]) || (pos+"桁目"),
+      correct: parseInt(c[i],10),
+      yours: parseInt(y[i],10),
+      diff: parseInt(y[i],10) - parseInt(c[i],10)
+    });
+  }
+  return rows;
+}
+
+function submitAnswer(){
+  if(state.phase !== "answering" || state.submitted || !state.answerValue) return;
+  state.submitted = true;
+  var latencyMs = Math.round(performance.now() - state.answerStartAt);
+  clearInterval(state.elapsedTimer);
+  els.elapsed.textContent = (latencyMs/1000).toFixed(2) + " s";
+  stopRecognition(true);
+  micIdleUI();
+  setTranscript(state.transcript || "（テンキー入力）", !state.transcript);
+
+  var p = state.problem;
+  var yours = parseInt(state.answerValue,10);
+  var correct = yours === p.sum;
+  var method = state.voiceUsed ? (state.editedByKey ? "voice+edit" : "voice") : "keypad";
+
+  if(correct){ state.streak++; state.bestStreak = Math.max(state.bestStreak, state.streak); }
+  else state.streak = 0;
+
+  /* ゴースト次状態 → Adaptive判定（昇格/降格で settings が書き換わる）の順 */
+  var ghostNext = nextGhostOpacity(correct, p.ghostOpacity);
+  var adjustment = adaptiveOnAnswer(correct, method, latencyMs, p);
+  if(adjustment.toast) showToast(adjustment.toast, adjustment.toastDown);
+  syncSettingsControls();
+
+  var entry = {
+    at:new Date().toISOString(),
+    digits:p.digits, rows:p.rows, displayMs:p.displayMs, blankMs:p.blankMs,
+    addends:p.addends.slice(), correctAnswer:p.sum, yourAnswer:yours,
+    correct:correct, method:method, inputSource:method, latencyMs:latencyMs,
+    transcript:state.transcript || "",
+    digitDiffs:digitDiffs(p.sum, yours),
+    streakAfter:state.streak,
+    ghostOpacity:p.ghostOpacity,
+    ghostOpacityNext:ghostNext,
+    adaptiveLevel:state.adaptive.level,
+    adjustmentReason:adjustment.reason,
+    isReview:!!p.isReview
+  };
+  state.log.unshift(entry);
+  if(state.log.length > MAX_LOG_ENTRIES) state.log.length = MAX_LOG_ENTRIES;
+  persistState();   // 採点のたびに自動保存
+  state.lastProblem = p;
+  state.phase = "result";
+
+  /* 結果表示 */
+  els.verdict.textContent = correct ? "正解" : "不正解";
+  els.verdict.className = correct ? "ok" : "ng";
+  els.resYours.textContent = fmt(yours);
+  els.resCorrect.textContent = fmt(p.sum);
+  var methodLabel = {"voice":"音声","keypad":"テンキー","voice+edit":"音声＋手修正"}[method];
+  els.resMeta.innerHTML =
+    "入力手段 <span class='mono'>" + methodLabel + "</span> ／ レイテンシ <span class='mono'>" + latencyMs + " ms</span>" +
+    " ／ 連続正答 <span class='mono'>" + state.streak + "</span>" +
+    " ／ ゴースト珠 <span class='mono'>" + Math.round(p.ghostOpacity*100) + "% → " + Math.round(entry.ghostOpacityNext*100) + "%</span>" +
+    "<br><span class='mono'>" + escapeHtml(difficultyLabel()) + "</span> ／ " + escapeHtml(adjustment.reason) +
+    (entry.transcript ? "<br>認識テキスト「" + escapeHtml(entry.transcript) + "」" : "");
+  if(!correct){
+    var rowsHtml = entry.digitDiffs.map(function(d){
+      var cls = d.diff === 0 ? "good" : "bad";
+      return "<tr><td>" + d.place + "</td><td>" + d.correct + "</td><td class='" + cls + "'>" + d.yours +
+             "</td><td class='" + cls + "'>" + (d.diff>0 ? "+"+d.diff : d.diff) + "</td></tr>";
+    }).join("");
+    els.resDiff.innerHTML = "<table class='diff'><tr><th>位</th><th>正解</th><th>あなた</th><th>差分</th></tr>" + rowsHtml + "</table>";
+  } else {
+    els.resDiff.innerHTML = "";
+  }
+  els.result.classList.add("show");
+  setPhaseLabel(correct ? "正解" : "不正解",
+    correct
+      ? (settings.ghostMode==="auto" && entry.ghostOpacityNext < p.ghostOpacity
+          ? "ゴースト珠が " + Math.round(entry.ghostOpacityNext*100) + "% に減衰しました。次の問題へ。"
+          : "珠像が保持できています。次の問題へ。")
+      : (settings.adaptive
+          ? "ゴースト珠を " + Math.round(entry.ghostOpacityNext*100) + "% に引き上げ、復習キューへ入れました。<b>B</b> キーまたは「スロー再生」で累積和を追えます。"
+          : "ゴースト珠を再点灯しました。<b>B</b> キーまたは「スロー再生」で累積和を追えます。"));
+  renderSoroban(p.sum, entry.ghostOpacityNext);
+  els.btnStart.disabled = false;
+  els.btnStart.textContent = "次の問題";
+  els.btnReplay.disabled = false;
+  els.btnReplay.className = correct ? "" : "warn";
+  els.btnSubmit.disabled = true;
+  setControlsEnabled(true);
+  renderStats(); renderLog();
+  els.btnStart.focus({preventScroll:true});
+}
+
+/* ============================================================
+   誤答デバッグ・スロー再生（0.5倍速＋累積和ハイライト）
+   ============================================================ */
+async function replaySlow(){
+  var p = state.lastProblem || state.problem;
+  if(!p || state.phase === "flashing" || state.phase === "ready" || state.phase === "replay") return;
+  var runId = ++state.runId;
+  stopRecognition(true);
+  state.phase = "replay";
+  els.btnStart.disabled = true; els.btnReplay.disabled = true; els.btnSubmit.disabled = true;
+  setControlsEnabled(false);
+  setMicUI("off","マイク停止中（再生中）","マイク停止");
+  setTranscript("スロー再生中はマイク停止中です", true);
+
+  var cols = Math.max(p.digits, String(p.sum).length);
+  var cum = 0, rowsData = [];
+  p.addends.forEach(function(n){ cum += n; rowsData.push({n:n, cum:cum}); });
+  els.replayList.innerHTML = rowsData.map(function(r,i){
+    return "<div class='rrow' id='rrow"+i+"'><span>" + (i+1) + "行目　+ " + fmt(r.n) +
+           "</span><span>累積 <span class='cum'>" + fmt(r.cum) + "</span></span></div>";
+  }).join("");
+  els.replayList.classList.add("show");
+  els.result.classList.add("show");
+
+  var disp = p.displayMs / REPLAY_RATE, blank = Math.max(p.blankMs,120) / REPLAY_RATE;
+  for(var i=0;i<rowsData.length;i++){
+    renderDigits(rowsData[i].n, cols);
+    renderSoroban(rowsData[i].cum, settings.ghostMode==="off" ? 0.6 : 1);
+    renderDots(p.rows, i);
+    els.row.textContent = "再生 " + (i+1) + " / " + p.rows + " 行";
+    setPhaseLabel("スロー再生 0.5倍速",
+      "+" + fmt(rowsData[i].n) + " → 累積和 <span class='cum'>" + fmt(rowsData[i].cum) + "</span>");
+    document.querySelectorAll(".rrow").forEach(function(el,j){ el.classList.toggle("now", j===i); });
+    if(!await sleep(disp, runId)) return endReplay();
+    renderDigits(null, cols);
+    if(!await sleep(blank, runId)) return endReplay();
+  }
+  setPhaseLabel("再生終了", "最終累積和 <span class='cum'>" + fmt(p.sum) + "</span>。どの行で珠像が崩れたか確認してください。");
+  renderSoroban(p.sum, settings.ghostMode==="off" ? 0.6 : 1);
+  endReplay();
+}
+function endReplay(){
+  if(state.phase === "replay") state.phase = state.lastProblem ? "result" : "idle";
+  els.btnStart.disabled = false;
+  els.btnStart.textContent = state.lastProblem ? "次の問題" : "スタート";
+  els.btnReplay.disabled = !state.lastProblem;
+  setControlsEnabled(true);
+  micIdleUI();
+}
+
+function abortRun(){
+  state.runId++;
+  stopRecognition(true);
+  clearInterval(state.elapsedTimer);
+  state.phase = "idle";
+  els.btnStart.disabled = false; els.btnStart.textContent = "スタート";
+  els.btnSubmit.disabled = true;
+  els.btnReplay.disabled = !state.lastProblem;
+  setControlsEnabled(true);
+  renderDigits(null, settings.digits);
+  renderSoroban(0, currentGhostOpacity());
+  renderDots(settings.rows, -1);
+  els.row.textContent = "";
+  els.elapsed.textContent = "";
+  setPhaseLabel("待機中", "スタートで出題します。出題中はマイクを止め、最後の数字が消えた瞬間に聞き取りを始めます。");
+  micIdleUI();
+}
+
+/* ============================================================
+   ログ表示・書き出し
+   ============================================================ */
+var METHOD_LABELS = {"voice":"音声","keypad":"テンキー","voice+edit":"音声＋手修正"};
+function renderLogSummary(){
+  if(!state.log.length){ els.logSummary.innerHTML = ""; return; }
+  var ok = state.log.filter(function(e){return e.correct;}).length;
+  var avg = state.log.reduce(function(a,e){return a+e.latencyMs;},0)/state.log.length;
+  var counts = {"voice":0,"keypad":0,"voice+edit":0};
+  state.log.forEach(function(e){ if(counts.hasOwnProperty(e.method)) counts[e.method]++; });
+  var chips = [
+    "記録 <b>" + state.log.length + " 件</b>",
+    "正答率 <b>" + Math.round(ok/state.log.length*100) + "%</b> (" + ok + "/" + state.log.length + ")",
+    "平均レイテンシ <b>" + Math.round(avg) + " ms</b>",
+    "連続正答 <b>" + state.streak + "</b>（最高 " + state.bestStreak + "）",
+    "ゴースト珠 <b class='cyan'>" + Math.round(currentGhostOpacity()*100) + "%</b>",
+    "音声 <b>" + counts["voice"] + "</b> ／ テンキー <b>" + counts["keypad"] + "</b> ／ 音声＋手修正 <b>" + counts["voice+edit"] + "</b>"
+  ];
+  els.logSummary.innerHTML = chips.map(function(c){ return "<span class='chip'>" + c + "</span>"; }).join("");
+}
+function renderLog(){
+  els.logEmpty.style.display = state.log.length ? "none" : "block";
+  renderLogSummary();
+  updateStorageStatus();
+  els.logList.innerHTML = state.log.slice(0,30).map(function(e){
+    var d = new Date(e.at);
+    var stamp = isNaN(d) ? "" :
+      d.toLocaleDateString("ja-JP",{month:"numeric",day:"numeric"}) + " " +
+      d.toLocaleTimeString("ja-JP",{hour:"2-digit",minute:"2-digit",second:"2-digit"});
+    var diffText = e.digitDiffs.length
+      ? e.digitDiffs.map(function(x){ return x.place + " " + (x.diff>0 ? "+"+x.diff : x.diff); }).join(" / ")
+      : "—";
+    return "<div class='log-item'>" +
+      "<span class='mark " + (e.correct?"ok":"ng") + "'>" + (e.correct?"○":"×") + "</span>" +
+      "<span class='main'>" + fmt(e.yourAnswer) + " <span class='arrow'>→ 正解</span> " + fmt(e.correctAnswer) +
+        " <span class='arrow'>(" + e.digits + "桁×" + e.rows + "行 " + e.displayMs + "ms)</span></span>" +
+      "<span class='meta'>" + stamp + "<br>" + e.method + " / " + e.latencyMs + "ms</span>" +
+      "<span class='sub'>" +
+        "<b>正誤</b> " + (e.correct ? "正解" : "不正解") +
+        " ／ <b>入力手段</b> " + (METHOD_LABELS[e.method]||e.method) + " (" + e.method + ")" +
+        " ／ <b>レイテンシ</b> " + e.latencyMs + " ms" +
+        " ／ <b>連続正答</b> " + e.streakAfter +
+        " ／ <b>ゴースト珠</b> " + Math.round(e.ghostOpacity*100) + "% → " + Math.round(e.ghostOpacityNext*100) + "%" +
+        (e.adaptiveLevel ? "<br><b>Lv." + e.adaptiveLevel + "</b> " + escapeHtml(e.adjustmentReason || "") : "") +
+        "<br><b>桁別差分</b> " + diffText +
+        "<br><b>transcript</b> " + (e.transcript ? "「" + escapeHtml(e.transcript) + "」" : "（なし）") +
+      "</span>" +
+      "</div>";
+  }).join("") + (state.log.length > 30
+    ? "<p class='storage-status'>直近30件を表示中（保存済み " + state.log.length + " 件はCSV書き出しで全件取得できます）</p>"
+    : "");
+}
+
+function exportCsv(){
+  if(!state.log.length) return;
+  var head = "timestamp,digits,rows,display_ms,blank_ms,addends,correct_answer,your_answer,correct,method,input_source,latency_ms,transcript,digit_diffs,streak_after,ghost_opacity,ghost_opacity_next,adaptive_level,adjustment_reason";
+  var lines = state.log.slice().reverse().map(function(e){
+    var cells = [e.at,e.digits,e.rows,e.displayMs,e.blankMs,e.addends.join("+"),e.correctAnswer,e.yourAnswer,
+      e.correct?1:0,e.method,e.inputSource||e.method,e.latencyMs,'"'+String(e.transcript).replace(/"/g,'""')+'"',
+      '"'+e.digitDiffs.map(function(d){return d.place+":"+(d.diff>0?"+"+d.diff:d.diff);}).join(" ")+'"',
+      e.streakAfter,e.ghostOpacity,e.ghostOpacityNext,
+      e.adaptiveLevel === null || e.adaptiveLevel === undefined ? "" : e.adaptiveLevel,
+      '"'+String(e.adjustmentReason||"").replace(/"/g,'""')+'"'];
+    return cells.join(",");
+  });
+  var blob = new Blob(["\uFEFF" + head + "\n" + lines.join("\n")], {type:"text/csv;charset=utf-8"});
+  var a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = "flash-anzan-log.csv";
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(function(){ URL.revokeObjectURL(a.href); }, 2000);
+}
+
+/* ============================================================
+   入力（テンキー／キーボード）— 音声の上書き修正を第一級に
+   ============================================================ */
+function keyInput(k){
+  if(state.phase !== "answering") return;
+  if(k === "enter"){ submitAnswer(); return; }
+  if(k === "back"){
+    state.answerValue = state.answerValue.slice(0,-1);
+  } else if(k === "clear"){
+    state.answerValue = "";
+  } else if(/^[0-9]$/.test(k)){
+    if(state.answerValue.length >= 9) return;
+    state.answerValue = (state.answerValue === "0" ? "" : state.answerValue) + k;
+  } else return;
+  if(state.voiceUsed) state.editedByKey = true;  // 音声結果への手修正 → voice+edit
+  clearSilenceTimer();                            // 手入力中は自動確定を止める
+  renderAnswer();
+}
+
+function buildKeypad(){
+  var keys = ["1","2","3","4","5","6","7","8","9","clear","0","back","enter"];
+  var labels = {clear:"クリア", back:"⌫", enter:"確定 ⏎"};
+  var kp = $("keypad");
+  keys.forEach(function(k){
+    var b = document.createElement("button");
+    b.type = "button";
+    b.textContent = labels[k] || k;
+    if(k === "enter"){ b.className = "enter"; b.style.gridColumn = "1 / -1"; }
+    else if(k === "clear" || k === "back") b.className = "fn";
+    b.setAttribute("aria-label", labels[k] || k);
+    b.addEventListener("click", function(){ keyInput(k); });
+    kp.appendChild(b);
+  });
+}
+
+document.addEventListener("keydown", function(ev){
+  var tag = (ev.target && ev.target.tagName) || "";
+  var inField = tag === "SELECT" || tag === "TEXTAREA" ||
+                (tag === "INPUT" && ev.target.type !== "checkbox");
+  if(ev.key === "Escape"){ abortRun(); return; }
+  if(inField) return;
+  if(ev.key === " "){
+    ev.preventDefault();
+    if(state.phase === "idle" || state.phase === "result") startProblem();
+  } else if(ev.key === "Enter"){
+    if(state.phase === "answering"){ ev.preventDefault(); submitAnswer(); }
+  } else if(/^[0-9]$/.test(ev.key)){
+    keyInput(ev.key);
+  } else if(ev.key === "Backspace"){
+    ev.preventDefault(); keyInput("back");
+  } else if(ev.key === "b" || ev.key === "B"){
+    replaySlow();
+  }
+});
+
+/* ============================================================
+   設定UIの配線
+   ============================================================ */
+function refreshStageIdle(){
+  if(enforceAdaptiveBounds()){
+    state.adaptive.lastReason = "ロック範囲外 → 現在値を範囲内へ調整";
+    syncSettingsControls();
+  }
+  persistState();
+  if(state.phase === "idle"){
+    renderDigits(null, settings.digits);
+    renderSoroban(0, currentGhostOpacity());
+    renderDots(settings.rows, -1);
+  }
+  renderStats();
+}
+function bindSettings(){
+  document.querySelectorAll("#segDigits button").forEach(function(b){
+    b.addEventListener("click", function(){
+      settings.digits = parseInt(b.dataset.v,10);
+      document.querySelectorAll("#segDigits button").forEach(function(x){
+        x.setAttribute("aria-pressed", x===b ? "true" : "false");
+      });
+      refreshStageIdle();
+    });
+  });
+  var bindRange = function(id, outId, key, fmtFn){
+    $(id).addEventListener("input", function(){
+      settings[key] = parseInt(this.value,10);
+      $(outId).textContent = fmtFn(settings[key]);
+      refreshStageIdle();
+    });
+  };
+  bindRange("rngRows","outRows","rows",function(v){return v+" 行";});
+  bindRange("rngDisplay","outDisplay","displayMs",function(v){return v+" ms";});
+  bindRange("rngBlank","outBlank","blankMs",function(v){return v+" ms";});
+  bindRange("rngSilence","outSilence","silenceMs",function(v){return v+" ms";});
+  $("rngGhostFixed").addEventListener("input", function(){
+    settings.ghostFixed = parseInt(this.value,10)/100;
+    $("outGhostFixed").textContent = this.value + "%";
+    refreshStageIdle();
+  });
+  $("swGuide").addEventListener("change", function(){
+    settings.guide = this.checked;
+    persistState();
+    els.digits.classList.toggle("guides-off", !settings.guide);
+  });
+  $("swVoice").addEventListener("change", function(){
+    settings.voice = this.checked;
+    persistState();
+    if(!settings.voice) stopRecognition(true);
+    micIdleUI();
+  });
+  $("swGhostAnswer").addEventListener("change", function(){ settings.ghostInAnswer = this.checked; persistState(); });
+  $("selGhostMode").addEventListener("change", function(){
+    settings.ghostMode = this.value;
+    $("ghostFixedField").style.display = this.value === "fixed" ? "block" : "none";
+    if(this.value === "auto") state.ghostAdaptive = ghostBaseForStreak(state.streak);
+    refreshStageIdle();
+  });
+  $("swAdaptive").addEventListener("change", function(){
+    settings.adaptive = this.checked;
+    if(settings.adaptive){
+      state.ghostAdaptive = ghostBaseForStreak(state.streak);
+      var clamped = enforceAdaptiveBounds();
+      state.adaptive.lastReason = clamped ? "Adaptive ON → ロック範囲内へ調整" : "Adaptive ON";
+      syncSettingsControls();
+      showToast("Adaptive Mode ON: " + difficultyLabel(), false);
+    } else {
+      state.adaptive.lastReason = "Adaptive OFF（手動）";
+      showToast("Adaptive Mode OFF（手動設定）", false);
+    }
+    refreshStageIdle();
+  });
+  var bindBound = function(id, key, pairKey, isMin){
+    $(id).addEventListener("change", function(){
+      settings[key] = parseInt(this.value,10);
+      /* Min > Max になったら相手側を合わせてロック状態にする */
+      if(isMin && settings[key] > settings[pairKey]) settings[pairKey] = settings[key];
+      if(!isMin && settings[key] < settings[pairKey]) settings[pairKey] = settings[key];
+      var clamped = enforceAdaptiveBounds();
+      if(clamped) state.adaptive.lastReason = "ロック範囲変更 → 現在値を範囲内へ調整";
+      syncSettingsControls();
+      refreshStageIdle();
+    });
+  };
+  bindBound("selMinDigits","minDigits","maxDigits",true);
+  bindBound("selMaxDigits","maxDigits","minDigits",false);
+  bindBound("selMinRows","minRows","maxRows",true);
+  bindBound("selMaxRows","maxRows","minRows",false);
+  bindBound("selMinMs","minMs","maxMs",true);
+  bindBound("selMaxMs","maxMs","minMs",false);
+  els.btnReview.addEventListener("click", function(){
+    var item = state.adaptive.reviewQueue[0];
+    if(item) startProblem(item);
+  });
+}
+function populateAdaptiveBounds(){
+  var fill = function(id, values, suffix){
+    $(id).innerHTML = values.map(function(v){
+      return '<option value="' + v + '">' + v + suffix + '</option>';
+    }).join("");
+  };
+  fill("selMinDigits",[2,3,4,5],"桁"); fill("selMaxDigits",[2,3,4,5],"桁");
+  fill("selMinRows",[3,4,5,6,7,8,9,10],"行"); fill("selMaxRows",[3,4,5,6,7,8,9,10],"行");
+  var ms = [200,300,400,500,600,700,800,900,1000,1200,1500,2000];
+  fill("selMinMs",ms,"ms"); fill("selMaxMs",ms,"ms");
+}
+
+$("btnStart").addEventListener("click", startProblem);
+els.btnSubmit.addEventListener("click", submitAnswer);
+els.btnReplay.addEventListener("click", replaySlow);
+$("btnExport").addEventListener("click", exportCsv);
+$("btnClearLog").addEventListener("click", function(){
+  state.log = []; state.streak = 0; state.bestStreak = 0;
+  state.ghostAdaptive = 1.0;
+  state.adaptive = { level:1, promotionStreak:0, fastStreak:0, promotionDelay:0,
+    consecutiveWrong:0, recentResults:[], cooldown:0, diffHistory:[], reviewQueue:[],
+    lastReason:"ログクリア → Lv.1から再開" };
+  storageState.restored = false;
+  persistState();   // 保存済みログも消去（設定は保持）
+  renderLog(); renderStats(); refreshStageIdle();
+});
+window.addEventListener("pagehide", function(){ persistState(); });
+$("btnMicTest").addEventListener("click", function(){
+  if(state.phase === "flashing" || state.phase === "ready" || state.phase === "answering") return;
+  if(!settings.voice){ els.voiceNote.textContent = "音声解答がOFFです。スイッチをONにしてから確認してください。"; return; }
+  if(!voice.supported){
+    setMicUI("err","音声非対応（テンキー入力）","音声非対応");
+    els.voiceNote.textContent = "この環境は SpeechRecognition に非対応です。テンキー／キーボード入力で全機能が使えます。";
+    return;
+  }
+  voice.available = true;            // 権限を直した後の再試行を許す
+  voice.testMode = true;
+  voice.finalText = "";
+  setTranscript("テスト発声してください（例: いちまんにせんさんびゃくよんじゅうご）", true);
+  setParsed("");
+  if(startRecognition()){
+    setMicUI("live","マイク確認中","マイク確認中");
+    setTimeout(function(){
+      if(voice.testMode){ stopRecognition(false); voice.testMode=false; micIdleUI(); }
+    }, 8000);
+  } else {
+    voice.testMode = false;
+    setMicUI("err","マイク開始失敗","開始失敗");
+  }
+});
+
+function syncSettingsControls(){
+  document.querySelectorAll("#segDigits button").forEach(function(b){
+    b.setAttribute("aria-pressed", parseInt(b.dataset.v,10) === settings.digits ? "true" : "false");
+  });
+  var setRange = function(id, outId, value, text){ $(id).value = value; $(outId).textContent = text; };
+  setRange("rngRows","outRows",settings.rows,settings.rows + " 行");
+  setRange("rngDisplay","outDisplay",settings.displayMs,settings.displayMs + " ms");
+  setRange("rngBlank","outBlank",settings.blankMs,settings.blankMs + " ms");
+  setRange("rngSilence","outSilence",settings.silenceMs,settings.silenceMs + " ms");
+  setRange("rngGhostFixed","outGhostFixed",Math.round(settings.ghostFixed*100),Math.round(settings.ghostFixed*100) + "%");
+  $("swAdaptive").checked = settings.adaptive;
+  $("selMinDigits").value = settings.minDigits;
+  $("selMaxDigits").value = settings.maxDigits;
+  $("selMinRows").value = settings.minRows;
+  $("selMaxRows").value = settings.maxRows;
+  $("selMinMs").value = settings.minMs;
+  $("selMaxMs").value = settings.maxMs;
+  $("swGuide").checked = settings.guide;
+  $("swVoice").checked = settings.voice;
+  $("swGhostAnswer").checked = settings.ghostInAnswer;
+  $("selGhostMode").value = settings.ghostMode;
+  $("ghostFixedField").style.display = settings.ghostMode === "fixed" ? "block" : "none";
+  els.digits.classList.toggle("guides-off", !settings.guide);
+}
+
+/* 初期化（保存済み設定・ログ・ストリークを復元してから描画） */
+buildKeypad();
+populateAdaptiveBounds();
+bindSettings();
+enforceAdaptiveBounds();
+syncSettingsControls();
+renderDigits(null, settings.digits);
+renderSoroban(0, currentGhostOpacity());
+renderDots(settings.rows, -1);
+renderAnswer(); renderStats(); renderLog();
+if(!voice.supported){
+  setMicUI("err","音声非対応（テンキー入力）","音声非対応");
+  els.voiceNote.textContent = "この環境は SpeechRecognition に非対応です。テンキー／キーボード入力で全機能が使えます。音声解答には Chrome 系ブラウザをお試しください。";
+} else {
+  micIdleUI();
+}
+</script>
+</body>
+</html>

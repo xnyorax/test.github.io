@@ -252,7 +252,7 @@
       <span class="chip">ゴースト珠 <b class="cyan" id="statGhost">100%</b></span>
       <span class="chip">正答率 <b id="statAcc">—</b></span>
       <span class="chip">平均レイテンシ <b id="statLat">—</b></span>
-      <span class="chip" id="adaptiveChip">Lv.1 | 4桁×3行 / 700ms</span>
+      <span class="chip" id="adaptiveChip">Lv.1 | 2桁×3行 / 700ms</span>
       <span class="chip" id="adaptiveReasonChip">調整: —</span>
     </div>
     <span class="chip" id="micPill"><span class="micdot off" id="micDot"></span><span id="micPillText">マイク未確認</span></span>
@@ -292,6 +292,7 @@
         </div>
         <div class="keypad" id="keypad" aria-label="テンキー"></div>
         <p class="hint"><kbd>Space</kbd> スタート／次へ　<kbd>Enter</kbd> 確定　<kbd>B</kbd> 誤答スロー再生　<kbd>Esc</kbd> 中断<br>
+        音声解答ON時は、採点後に「次」と言うと次の問題を開始します。<br>
         音声が誤認識したら、テンキー／数字キーで上書きして <kbd>Enter</kbd>（自動確定は止まります）。</p>
       </section>
 
@@ -314,7 +315,7 @@
       <label class="switch">Adaptive Mode
         <input type="checkbox" id="swAdaptive" checked>
       </label>
-      <p class="adaptive-level" id="adaptiveLevel">Lv.1 | 4桁×3行 / 700ms</p>
+      <p class="adaptive-level" id="adaptiveLevel">Lv.1 | 2桁×3行 / 700ms</p>
       <p class="adaptive-reason" id="adaptiveReason">直近の調整: —</p>
       <div class="bounds" aria-label="難易度の上限・下限ロック">
         <span></span><span class="bhead">Min</span><span class="bhead">Max</span>
@@ -328,7 +329,7 @@
         <select id="selMinMs" aria-label="表示時間の下限（最速）"></select>
         <select id="selMaxMs" aria-label="表示時間の上限（最遅）"></select>
       </div>
-      <p class="note">Min＝Maxにするとその軸は固定（ロック）されます。初期値は桁数4固定・口数3〜6行・速度300〜900ms。昇格は速度→口数→桁数、降格は速度緩和→口数→桁数の順です。</p>
+      <p class="note">Min＝Maxにするとその軸は固定（ロック）されます。初期値は2桁から開始し、桁数2〜4・口数3〜6行・速度300〜900msの範囲で調整します。昇格は速度→口数→桁数、降格は速度緩和→口数→桁数の順です。</p>
       <button class="full" id="btnReview" disabled>復習キューから出題（0件）</button>
       <div class="adaptive-history" id="adaptiveHistory"></div>
 
@@ -336,9 +337,9 @@
       <div class="field">
         <span class="lab">桁数</span>
         <div class="seg" id="segDigits" role="group" aria-label="桁数">
-          <button data-v="2" aria-pressed="false">2</button>
+          <button data-v="2" aria-pressed="true">2</button>
           <button data-v="3" aria-pressed="false">3</button>
-          <button data-v="4" aria-pressed="true">4</button>
+          <button data-v="4" aria-pressed="false">4</button>
           <button data-v="5" aria-pressed="false">5</button>
         </div>
       </div>
@@ -367,7 +368,7 @@
         <input type="range" id="rngSilence" min="300" max="1500" step="100" value="600">
       </div>
       <button class="full" id="btnMicTest">マイク確認（テスト発声）</button>
-      <p class="note" id="voiceNote">「いちまんにせんさんびゃくよんじゅうご」のような位取り読み、「1万2345」、数字の羅列読みに対応します。非対応・権限エラー時は自動でテンキー入力に切り替わります。</p>
+      <p class="note" id="voiceNote">「いちまんにせんさんびゃくよんじゅうご」のような位取り読み、「1万2345」、数字の羅列読みに対応します。採点後は「次」と言うと次の問題を開始します。非対応・権限エラー時は自動でテンキー入力に切り替わります。</p>
 
       <h2>ゴースト珠</h2>
       <div class="field">
@@ -412,6 +413,7 @@
         <li>Web Speech API にはゲイン調整のAPIがないため、感度はグラス側のマイク位置と発声距離で決まります。まず「マイク確認」で「いちまんにせんさんびゃくよんじゅうご」と発声し、下部バーに正しく出るか確認してください。</li>
         <li>誤認識が多い場合は、位取り読み（いちまん…）より数字の羅列読み（いち・に・さん・よん・ご）の方が安定することがあります。周囲の騒音が大きい環境では無音確定時間を長めにしてください。</li>
         <li>出題中〜残像ブランク中はマイクを完全停止しているので、出題中の独り言や発声混入で誤発火することはありません。</li>
+        <li>採点後は音声解答ON時に限り「次」待機リスニングへ切り替わり、「次」「つぎ」「次の問題」と言うと次の問題を開始します（マイク表示が「次」待機中になります）。待機を止めたい場合は音声解答スイッチをOFFにしてください。</li>
       </ul>
       <p><b>無音確定時間（初期値 600ms）</b></p>
       <ul>
@@ -514,12 +516,12 @@ var els = {
 };
 
 var settings = {
-  digits:4, rows:3, displayMs:700, blankMs:250, silenceMs:600,
+  digits:2, rows:3, displayMs:700, blankMs:250, silenceMs:600,
   guide:true, voice:true, ghostMode:"auto", ghostFixed:0.6, ghostInAnswer:false,
   /* Adaptive Mode: デフォルトON。軸ごとのMin/Max（Min=Maxでロック）。
-     初期値: 桁数4固定 / 口数3〜6 / 速度300〜900ms */
+     初期値: 2桁から開始し桁数2〜4 / 口数3〜6 / 速度300〜900ms */
   adaptive:true,
-  minDigits:4, maxDigits:4, minRows:3, maxRows:6, minMs:300, maxMs:900
+  minDigits:2, maxDigits:4, minRows:3, maxRows:6, minMs:300, maxMs:900
 };
 
 var state = {
@@ -558,8 +560,9 @@ var state = {
    セッション内記録として動作を続ける。
    ============================================================ */
 var STORAGE_KEY = "zhu-xiang-flash-anzan:v1";
+var STORAGE_DEFAULTS_VERSION = 2;  // v2: 出題桁数の初期値を2桁へ変更
 var MAX_LOG_ENTRIES = 200;
-var storageState = { available:true, lastSavedAt:null, restored:false };
+var storageState = { available:true, lastSavedAt:null, restored:false, needsMigration:false };
 
 function clampNum(v, min, max, fallback){
   v = Number(v);
@@ -660,6 +663,16 @@ function loadPersisted(){
         });
       }
     }
+    if(!(Number(data.defaultsVersion) >= STORAGE_DEFAULTS_VERSION)){
+      /* 旧初期値（4桁固定）で保存された設定にも、新しい初期値を一度だけ反映する。
+         ログ・ストリーク・復習キュー等はそのまま保持し、以降ユーザーが
+         変更した桁数は defaultsVersion により上書きされない。 */
+      settings.digits = 2;
+      settings.minDigits = 2;
+      settings.maxDigits = 4;
+      state.adaptive.lastReason = "初期桁数を2桁に変更（桁数2〜4）";
+      storageState.needsMigration = true;
+    }
     storageState.restored = state.log.length > 0;
     if(typeof data.savedAt === "string") storageState.lastSavedAt = data.savedAt;
   }catch(err){ /* 壊れた保存データは無視して初期状態で開始 */ }
@@ -669,6 +682,7 @@ function persistState(){
   try{
     var payload = {
       version:1,
+      defaultsVersion:STORAGE_DEFAULTS_VERSION,
       savedAt:new Date().toISOString(),
       settings:settings,
       streak:state.streak,
@@ -1152,7 +1166,10 @@ function adaptiveOnAnswer(correct, method, latencyMs, problem){
 
 /* ============================================================
    音声認識エンジン（フェーズ制御つき）
-   出題中は完全停止 → 解答フェーズ開始の瞬間に自動リスニング
+   出題中は完全停止 → 解答フェーズ開始の瞬間に自動リスニング。
+   採点後（result）／待機中（idle）は音声解答ON時に限り
+   「次」コマンドだけを待つリスニングへ切り替わり、
+   「次」と言うと次の問題を開始する。
    ============================================================ */
 var SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition || null;
 var rec = null;
@@ -1160,12 +1177,27 @@ var voice = {
   supported: !!SpeechRec,
   available: !!SpeechRec,   // 権限エラー等で false になるとテンキーへフォールバック
   wantListening:false,
+  commandMode:false,        // 「次」待機リスニング中
+  commandArmed:false,       // 一度マイク開始に成功するまで待機リスニングは始めない
+                            // （ページを開いた瞬間にマイクを起動しないため）
   testMode:false,
+  pendingTest:false,        // 「次」待機の停止完了を待ってマイク確認を始める
+  running:false,
+  restartAttempts:0,
   finalText:"",
   silenceTimer:null,
   restartTimer:null,
+  testTimer:null,
   errorNote:""
 };
+
+/* 「次」コマンド判定。「つぎ」「次へ」「次の問題」等を許容し、
+   それ以外の発話（独り言など）では開始しないよう全体一致で判定する */
+function isNextCommand(text){
+  if(!text) return false;
+  var s = normalizeText(text).replace(/[!！?？:：;；]/g,"");
+  return /^(はい)?(つぎ|次|継ぎ|次ぎ)(へ|に|の問題へ|の問題|のもんだいへ|のもんだい|お願いします|おねがいします|お願い|おねがい|をください|ください)?(です)?$/.test(s);
+}
 
 function setTranscript(text, isPlaceholder){
   els.transcript.textContent = text;
@@ -1197,23 +1229,45 @@ function ensureRecognition(){
   rec.continuous = true;
   rec.maxAlternatives = 3;
 
+  rec.onstart = function(){
+    voice.running = true;
+    voice.restartAttempts = 0;
+    voice.commandArmed = true;
+  };
+
   rec.onresult = function(ev){
-    if(state.phase !== "answering" && !voice.testMode) return; // 出題中の結果は捨てる
-    var interim = "", gotFinal = false;
+    if(state.phase !== "answering" && !voice.testMode && !voice.commandMode) return; // 出題中の結果は捨てる
+    var interim = "", gotFinal = false, latestFinal = "", altTexts = [];
     for(var i=ev.resultIndex;i<ev.results.length;i++){
       var res = ev.results[i];
+      for(var a=0;a<res.length;a++) altTexts.push(res[a].transcript);
       if(res.isFinal){
         gotFinal = true;
         var chosen = res[0].transcript;
-        for(var a=0;a<res.length;a++){
-          if(parseJapaneseNumber(res[a].transcript) !== null){ chosen = res[a].transcript; break; }
+        for(var b=0;b<res.length;b++){
+          if(parseJapaneseNumber(res[b].transcript) !== null){ chosen = res[b].transcript; break; }
         }
+        latestFinal = (latestFinal + " " + chosen).trim();
         voice.finalText = (voice.finalText + " " + chosen).trim();
       } else {
         interim += res[0].transcript;
       }
     }
     var display = (voice.finalText + (interim ? " " + interim : "")).trim();
+    if(voice.commandMode){
+      /* 「次」待機中: 途中結果でも「次」が確定したら即次の問題へ。
+         候補（alternatives）に「次」が含まれる場合も拾う */
+      if(display) setTranscript(display, false);
+      var hit = isNextCommand(interim) || isNextCommand(latestFinal) ||
+                isNextCommand(display) || altTexts.some(isNextCommand);
+      if(hit && (state.phase === "idle" || state.phase === "result")){
+        setTranscript("「次」を認識しました。次の問題を開始します", false);
+        startProblem();   // 内部でマイクを完全停止してから出題する
+      } else if(gotFinal){
+        voice.finalText = "";   // 次の発話は単独で「次」判定する
+      }
+      return;
+    }
     if(display) onVoiceText(display, gotFinal);
   };
 
@@ -1222,28 +1276,44 @@ function ensureRecognition(){
     if(err === "aborted" || err === "no-speech") return; // 想定内。onend 側で再開判断
     if(err === "not-allowed" || err === "service-not-allowed"){
       voice.available = false; voice.wantListening = false; voice.testMode = false;
+      voice.commandMode = false; voice.pendingTest = false;
       voice.errorNote = "マイク権限が許可されていません。ブラウザ／グラスのマイク許可を確認してください。テンキー入力で続けられます。";
       setMicUI("err","マイク未許可（テンキー入力）","マイク未許可");
       els.voiceNote.textContent = voice.errorNote;
-      els.prompt.innerHTML = "マイクが使えないため<span class='cyan'>テンキー</span>で答えてください。";
+      els.prompt.innerHTML = state.phase === "answering"
+        ? "マイクが使えないため<span class='cyan'>テンキー</span>で答えてください。"
+        : "マイクが使えないため、ボタンで次の問題へ進んでください。";
     } else if(err === "audio-capture"){
       voice.available = false; voice.wantListening = false; voice.testMode = false;
+      voice.commandMode = false; voice.pendingTest = false;
       setMicUI("err","マイクが見つかりません（テンキー入力）","マイクなし");
       els.voiceNote.textContent = "マイクデバイスが見つかりませんでした。テンキー入力で続けられます。";
     } else if(err === "network"){
       setMicUI("err","音声認識ネットワークエラー","認識エラー");
-      els.voiceNote.textContent = "音声認識サービスに接続できませんでした。この問題はテンキーで答えてください（次の問題で再試行します）。";
+      if(voice.commandMode){
+        /* 「次」待機中の再試行ループを避け、ボタン操作へフォールバック */
+        voice.commandMode = false; voice.wantListening = false;
+        els.voiceNote.textContent = "音声認識サービスに接続できませんでした。次の問題はボタンで開始してください（マイク確認で再試行できます）。";
+        els.prompt.textContent = "「次の問題」ボタン、または Space キーで次へ。";
+      } else {
+        els.voiceNote.textContent = "音声認識サービスに接続できませんでした。この問題はテンキーで答えてください（次の問題で再試行します）。";
+      }
     }
   };
 
   rec.onend = function(){
-    if(voice.wantListening && state.phase === "answering" && !state.submitted && voice.available){
-      voice.restartTimer = setTimeout(function(){
-        if(voice.wantListening && state.phase === "answering") startRecognition();
-      }, 200);
-    } else if(voice.testMode){
-      voice.testMode = false;
-      micIdleUI();
+    voice.running = false;
+    if(voice.pendingTest){
+      voice.pendingTest = false;
+      startMicTest();
+      return;
+    }
+    if(voice.testMode){ endMicTest(); return; }
+    if(!voice.available || !settings.voice) return;
+    if(voice.commandMode && (state.phase === "idle" || state.phase === "result")){
+      scheduleRecognitionRestart(500);   // 無音で切れても「次」待機を継続
+    } else if(voice.wantListening && state.phase === "answering" && !state.submitted){
+      scheduleRecognitionRestart(200);
     }
   };
   return rec;
@@ -1252,16 +1322,86 @@ function ensureRecognition(){
 function startRecognition(){
   if(!settings.voice || !voice.supported || !voice.available) return false;
   ensureRecognition();
-  try{ rec.start(); return true; }
+  if(voice.running) return true;   // 停止処理中なら onend 側で再開される
+  try{ rec.start(); voice.running = true; return true; }
   catch(e){ return false; } // 既に開始済み等
 }
 function stopRecognition(abort){
   voice.wantListening = false;
+  voice.commandMode = false;
+  voice.pendingTest = false;
   clearTimeout(voice.restartTimer);
   clearSilenceTimer();
   if(rec){
     try{ abort ? rec.abort() : rec.stop(); }catch(e){}
   }
+}
+/* Android等で認識が無音終了しても、解答中／「次」待機中は聞き取りを再開する。
+   開始に失敗し続ける場合は上限で打ち切り、テンキー／ボタンへ委ねる */
+function scheduleRecognitionRestart(delay){
+  clearTimeout(voice.restartTimer);
+  voice.restartTimer = setTimeout(function(){
+    if(!voice.available || !settings.voice) return;
+    var inCommand = voice.commandMode && (state.phase === "idle" || state.phase === "result");
+    var inAnswer = voice.wantListening && state.phase === "answering" && !state.submitted;
+    if(!inCommand && !inAnswer) return;
+    if(voice.restartAttempts >= 12){
+      voice.commandMode = false; voice.wantListening = false;
+      micIdleUI();
+      return;
+    }
+    voice.restartAttempts++;
+    if(startRecognition()){
+      if(inCommand) setMicUI("live","「次」待機中","「次」待機中");
+      else setMicUI("live","聞き取り中","聞き取り中");
+    } else {
+      scheduleRecognitionRestart(500);
+    }
+  }, delay);
+}
+/* 採点後・待機中に「次」だけを聞き取る待機リスニングを開始する。
+   音声解答ON・対応環境・マイク利用可能・一度開始成功済みのときだけ有効 */
+function beginCommandListening(){
+  if(state.phase !== "idle" && state.phase !== "result") return false;
+  if(!settings.voice || !voice.supported || !voice.available || !voice.commandArmed){
+    micIdleUI();
+    return false;
+  }
+  voice.commandMode = true;
+  voice.wantListening = true;
+  voice.finalText = "";
+  setTranscript("「次」と言うと次の問題を開始します", true);
+  setParsed("");
+  els.prompt.innerHTML = state.phase === "result"
+    ? "「<span class='cyan'>次</span>」と言うか、「次の問題」ボタンで次へ。"
+    : "「<span class='cyan'>次</span>」と言うか、スタートボタンで開始。";
+  setMicUI("live","「次」待機中","「次」待機中");
+  if(!startRecognition()) scheduleRecognitionRestart(350);
+  return true;
+}
+function startMicTest(){
+  voice.testMode = true;
+  voice.finalText = "";
+  setTranscript("テスト発声してください（例: いちまんにせんさんびゃくよんじゅうご）", true);
+  setParsed("");
+  if(startRecognition()){
+    voice.commandArmed = true;
+    setMicUI("live","マイク確認中","マイク確認中");
+    clearTimeout(voice.testTimer);
+    voice.testTimer = setTimeout(function(){ endMicTest(); }, 8000);
+  } else {
+    voice.testMode = false;
+    setMicUI("err","マイク開始失敗","開始失敗");
+  }
+}
+function endMicTest(){
+  if(!voice.testMode) return;
+  voice.testMode = false;
+  clearTimeout(voice.testTimer);
+  stopRecognition(false);
+  /* 確認後は「次」待機へ戻す（待機不可なら通常の待機表示） */
+  if(state.phase === "idle" || state.phase === "result") beginCommandListening();
+  else micIdleUI();
 }
 
 function onVoiceText(text, isFinal){
@@ -1282,7 +1422,7 @@ function onVoiceText(text, isFinal){
     if(state.phase === "answering") armSilenceTimer(true);
   }
   if(voice.testMode && isFinal){
-    setTimeout(function(){ stopRecognition(false); voice.testMode=false; micIdleUI(); }, 400);
+    setTimeout(function(){ endMicTest(); }, 400);
   }
 }
 
@@ -1334,6 +1474,7 @@ function beginListening(){
   voice.wantListening = true;
   var ok = startRecognition();
   if(ok){
+    voice.commandArmed = true;   // 採点後の「次」待機を許可
     setMicUI("live","聞き取り中","聞き取り中");
     els.prompt.innerHTML = "答えを<span class='cyan'>声</span>で。無音 " + settings.silenceMs + "ms で自動確定します。";
   } else {
@@ -1547,23 +1688,27 @@ function submitAnswer(){
     els.resDiff.innerHTML = "";
   }
   els.result.classList.add("show");
+  var nextByVoice = settings.voice && voice.supported && voice.available && voice.commandArmed;
+  var nextHint = nextByVoice ? "「次」と言うと次の問題を開始します。" : "";
   setPhaseLabel(correct ? "正解" : "不正解",
-    correct
+    (correct
       ? (settings.ghostMode==="auto" && entry.ghostOpacityNext < p.ghostOpacity
           ? "ゴースト珠が " + Math.round(entry.ghostOpacityNext*100) + "% に減衰しました。次の問題へ。"
           : "珠像が保持できています。次の問題へ。")
       : (settings.adaptive
           ? "ゴースト珠を " + Math.round(entry.ghostOpacityNext*100) + "% に引き上げ、復習キューへ入れました。<b>B</b> キーまたは「スロー再生」で累積和を追えます。"
-          : "ゴースト珠を再点灯しました。<b>B</b> キーまたは「スロー再生」で累積和を追えます。"));
+          : "ゴースト珠を再点灯しました。<b>B</b> キーまたは「スロー再生」で累積和を追えます。")) + nextHint);
   renderSoroban(p.sum, entry.ghostOpacityNext);
   els.btnStart.disabled = false;
   els.btnStart.textContent = "次の問題";
   els.btnReplay.disabled = false;
   els.btnReplay.className = correct ? "" : "warn";
   els.btnSubmit.disabled = true;
+  els.prompt.textContent = "「次の問題」ボタン、または Space キーで次へ。";
   setControlsEnabled(true);
   renderStats(); renderLog();
   els.btnStart.focus({preventScroll:true});
+  beginCommandListening();   // 音声解答ON時は「次」で次の問題を開始できる
 }
 
 /* ============================================================
@@ -1574,6 +1719,8 @@ async function replaySlow(){
   if(!p || state.phase === "flashing" || state.phase === "ready" || state.phase === "replay") return;
   var runId = ++state.runId;
   stopRecognition(true);
+  voice.testMode = false;
+  clearTimeout(voice.testTimer);
   state.phase = "replay";
   els.btnStart.disabled = true; els.btnReplay.disabled = true; els.btnSubmit.disabled = true;
   setControlsEnabled(false);
@@ -1613,7 +1760,8 @@ function endReplay(){
   els.btnStart.textContent = state.lastProblem ? "次の問題" : "スタート";
   els.btnReplay.disabled = !state.lastProblem;
   setControlsEnabled(true);
-  micIdleUI();
+  /* 再生が中断されて別のフェーズへ移っている場合は待機リスニングを始めない */
+  if(state.phase === "result" || state.phase === "idle") beginCommandListening();
 }
 
 function abortRun(){
@@ -1631,7 +1779,7 @@ function abortRun(){
   els.row.textContent = "";
   els.elapsed.textContent = "";
   setPhaseLabel("待機中", "スタートで出題します。出題中はマイクを止め、最後の数字が消えた瞬間に聞き取りを始めます。");
-  micIdleUI();
+  beginCommandListening();   // 音声解答ON時は「次」でも開始できる
 }
 
 /* ============================================================
@@ -1812,8 +1960,14 @@ function bindSettings(){
   $("swVoice").addEventListener("change", function(){
     settings.voice = this.checked;
     persistState();
-    if(!settings.voice) stopRecognition(true);
-    micIdleUI();
+    if(!settings.voice){
+      stopRecognition(true);   // 「次」待機リスニングも止める
+      micIdleUI();
+    } else {
+      voice.commandArmed = true;   // 明示的にONにしたので「次」待機を許可
+      if(state.phase === "idle" || state.phase === "result") beginCommandListening();
+      else micIdleUI();
+    }
   });
   $("swGhostAnswer").addEventListener("change", function(){ settings.ghostInAnswer = this.checked; persistState(); });
   $("selGhostMode").addEventListener("change", function(){
@@ -1887,7 +2041,7 @@ $("btnClearLog").addEventListener("click", function(){
 });
 window.addEventListener("pagehide", function(){ persistState(); });
 $("btnMicTest").addEventListener("click", function(){
-  if(state.phase === "flashing" || state.phase === "ready" || state.phase === "answering") return;
+  if(state.phase === "flashing" || state.phase === "ready" || state.phase === "answering" || state.phase === "replay") return;
   if(!settings.voice){ els.voiceNote.textContent = "音声解答がOFFです。スイッチをONにしてから確認してください。"; return; }
   if(!voice.supported){
     setMicUI("err","音声非対応（テンキー入力）","音声非対応");
@@ -1895,19 +2049,15 @@ $("btnMicTest").addEventListener("click", function(){
     return;
   }
   voice.available = true;            // 権限を直した後の再試行を許す
-  voice.testMode = true;
-  voice.finalText = "";
-  setTranscript("テスト発声してください（例: いちまんにせんさんびゃくよんじゅうご）", true);
-  setParsed("");
-  if(startRecognition()){
-    setMicUI("live","マイク確認中","マイク確認中");
-    setTimeout(function(){
-      if(voice.testMode){ stopRecognition(false); voice.testMode=false; micIdleUI(); }
-    }, 8000);
-  } else {
-    voice.testMode = false;
-    setMicUI("err","マイク開始失敗","開始失敗");
+  if(voice.running){
+    /* 「次」待機リスニング中は、停止完了（onend）を待ってから確認を始める */
+    stopRecognition(true);
+    voice.pendingTest = true;
+    setTranscript("マイク確認へ切り替えています…", true);
+    setParsed("");
+    return;
   }
+  startMicTest();
 });
 
 function syncSettingsControls(){
@@ -1945,6 +2095,7 @@ renderDigits(null, settings.digits);
 renderSoroban(0, currentGhostOpacity());
 renderDots(settings.rows, -1);
 renderAnswer(); renderStats(); renderLog();
+if(storageState.needsMigration) persistState();   // 2桁初期値への移行を確定保存
 if(!voice.supported){
   setMicUI("err","音声非対応（テンキー入力）","音声非対応");
   els.voiceNote.textContent = "この環境は SpeechRecognition に非対応です。テンキー／キーボード入力で全機能が使えます。音声解答には Chrome 系ブラウザをお試しください。";

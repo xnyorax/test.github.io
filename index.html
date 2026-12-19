@@ -293,6 +293,7 @@
         <div class="keypad" id="keypad" aria-label="テンキー"></div>
         <p class="hint"><kbd>Space</kbd> スタート／次へ　<kbd>Enter</kbd> 確定　<kbd>B</kbd> 誤答スロー再生　<kbd>Esc</kbd> 中断<br>
         音声解答ON時は、採点後に「次」と言うと次の問題を開始します。<br>
+        誤認識した文字は、音声入力が3秒途切れると自動でクリアされ、聞き直しに戻ります。<br>
         音声が誤認識したら、テンキー／数字キーで上書きして <kbd>Enter</kbd>（自動確定は止まります）。</p>
       </section>
 
@@ -414,6 +415,7 @@
         <li>誤認識が多い場合は、位取り読み（いちまん…）より数字の羅列読み（いち・に・さん・よん・ご）の方が安定することがあります。周囲の騒音が大きい環境では無音確定時間を長めにしてください。</li>
         <li>出題中〜残像ブランク中はマイクを完全停止しているので、出題中の独り言や発声混入で誤発火することはありません。</li>
         <li>採点後は音声解答ON時に限り「次」待機リスニングへ切り替わり、「次」「つぎ」「次の問題」と言うと次の問題を開始します（マイク表示が「次」待機中になります）。待機を止めたい場合は音声解答スイッチをOFFにしてください。</li>
+        <li>誤った言葉を認識して数字や「次」が拾えなくなった場合は、そのまま3秒黙ってください。入力途中の文字が自動でクリアされ、認識セッションを作り直して聞き直しに戻ります（テンキーで手修正した答えはクリアされません）。</li>
       </ul>
       <p><b>無音確定時間（初期値 600ms）</b></p>
       <ul>
@@ -466,6 +468,7 @@ var GHOST_STEP = 2;          // 2連正解ごとに 100→60→30→0
 var REPLAY_RATE = 0.5;       // スロー再生の倍率
 var AFTERGLOW_MS = 420;      // 最後の数字が消えてから解答フェーズまでの残像ブランク
 var READY_MS = 650;
+var VOICE_STALE_CLEAR_MS = 3000; // 音声入力がこの時間途切れたら入力途中の文字をクリアして聞き直す
 
 /* ============================================================
    Adaptive Mode 調整定数（自分の限界に合わせてここをチューニング）
@@ -1188,6 +1191,9 @@ var voice = {
   silenceTimer:null,
   restartTimer:null,
   testTimer:null,
+  staleTimer:null,          // 音声入力が途切れたら入力途中の文字をクリアするタイマー
+  clearingRestart:false,    // クリアに伴う認識セッション作り直し中（旧セッションの結果を捨てる）
+  clearWatchdog:null,       // abort後にonendが来ない環境向けの強制再開タイマー
   errorNote:""
 };
 
@@ -1233,9 +1239,12 @@ function ensureRecognition(){
     voice.running = true;
     voice.restartAttempts = 0;
     voice.commandArmed = true;
+    voice.clearingRestart = false;   // 新セッションの結果は受け付ける
+    clearTimeout(voice.clearWatchdog);
   };
 
   rec.onresult = function(ev){
+    if(voice.clearingRestart) return; // クリア前の旧セッションの結果は捨てる
     if(state.phase !== "answering" && !voice.testMode && !voice.commandMode) return; // 出題中の結果は捨てる
     var interim = "", gotFinal = false, latestFinal = "", altTexts = [];
     for(var i=ev.resultIndex;i<ev.results.length;i++){
@@ -1254,6 +1263,7 @@ function ensureRecognition(){
       }
     }
     var display = (voice.finalText + (interim ? " " + interim : "")).trim();
+    if(display) armStaleVoiceTimer(); // 入力が途切れたら入力途中の文字をクリアする
     if(voice.commandMode){
       /* 「次」待機中: 途中結果でも「次」が確定したら即次の問題へ。
          候補（alternatives）に「次」が含まれる場合も拾う */
@@ -1277,6 +1287,7 @@ function ensureRecognition(){
     if(err === "not-allowed" || err === "service-not-allowed"){
       voice.available = false; voice.wantListening = false; voice.testMode = false;
       voice.commandMode = false; voice.pendingTest = false;
+      voice.clearingRestart = false; clearStaleVoiceTimer(); clearTimeout(voice.clearWatchdog);
       voice.errorNote = "マイク権限が許可されていません。ブラウザ／グラスのマイク許可を確認してください。テンキー入力で続けられます。";
       setMicUI("err","マイク未許可（テンキー入力）","マイク未許可");
       els.voiceNote.textContent = voice.errorNote;
@@ -1286,6 +1297,7 @@ function ensureRecognition(){
     } else if(err === "audio-capture"){
       voice.available = false; voice.wantListening = false; voice.testMode = false;
       voice.commandMode = false; voice.pendingTest = false;
+      voice.clearingRestart = false; clearStaleVoiceTimer(); clearTimeout(voice.clearWatchdog);
       setMicUI("err","マイクが見つかりません（テンキー入力）","マイクなし");
       els.voiceNote.textContent = "マイクデバイスが見つかりませんでした。テンキー入力で続けられます。";
     } else if(err === "network"){
@@ -1303,9 +1315,17 @@ function ensureRecognition(){
 
   rec.onend = function(){
     voice.running = false;
+    clearTimeout(voice.clearWatchdog);
     if(voice.pendingTest){
       voice.pendingTest = false;
       startMicTest();
+      return;
+    }
+    if(voice.clearingRestart){
+      /* 入力途中の文字クリアに伴うセッション作り直し。
+         モード（解答／「次」待機／マイク確認）は維持して聞き取りを再開する */
+      if(!voice.available || !settings.voice){ voice.clearingRestart = false; return; }
+      scheduleRecognitionRestart(voice.commandMode ? 500 : 200);
       return;
     }
     if(voice.testMode){ endMicTest(); return; }
@@ -1323,14 +1343,22 @@ function startRecognition(){
   if(!settings.voice || !voice.supported || !voice.available) return false;
   ensureRecognition();
   if(voice.running) return true;   // 停止処理中なら onend 側で再開される
-  try{ rec.start(); voice.running = true; return true; }
+  try{
+    rec.start(); voice.running = true;
+    voice.clearingRestart = false; // 新セッション開始。以後の結果は受け付ける
+    clearTimeout(voice.clearWatchdog);
+    return true;
+  }
   catch(e){ return false; } // 既に開始済み等
 }
 function stopRecognition(abort){
   voice.wantListening = false;
   voice.commandMode = false;
   voice.pendingTest = false;
+  voice.clearingRestart = false;
   clearTimeout(voice.restartTimer);
+  clearTimeout(voice.clearWatchdog);
+  clearStaleVoiceTimer();
   clearSilenceTimer();
   if(rec){
     try{ abort ? rec.abort() : rec.stop(); }catch(e){}
@@ -1344,8 +1372,11 @@ function scheduleRecognitionRestart(delay){
     if(!voice.available || !settings.voice) return;
     var inCommand = voice.commandMode && (state.phase === "idle" || state.phase === "result");
     var inAnswer = voice.wantListening && state.phase === "answering" && !state.submitted;
-    if(!inCommand && !inAnswer) return;
+    var inTest = voice.testMode && (state.phase === "idle" || state.phase === "result");
+    if(!inCommand && !inAnswer && !inTest) return;
     if(voice.restartAttempts >= 12){
+      voice.clearingRestart = false;
+      if(voice.testMode){ endMicTest(); return; }
       voice.commandMode = false; voice.wantListening = false;
       micIdleUI();
       return;
@@ -1353,6 +1384,7 @@ function scheduleRecognitionRestart(delay){
     voice.restartAttempts++;
     if(startRecognition()){
       if(inCommand) setMicUI("live","「次」待機中","「次」待機中");
+      else if(inTest) setMicUI("live","マイク確認中","マイク確認中");
       else setMicUI("live","聞き取り中","聞き取り中");
     } else {
       scheduleRecognitionRestart(500);
@@ -1370,6 +1402,7 @@ function beginCommandListening(){
   voice.commandMode = true;
   voice.wantListening = true;
   voice.finalText = "";
+  clearStaleVoiceTimer();
   setTranscript("「次」と言うと次の問題を開始します", true);
   setParsed("");
   els.prompt.innerHTML = state.phase === "result"
@@ -1382,6 +1415,7 @@ function beginCommandListening(){
 function startMicTest(){
   voice.testMode = true;
   voice.finalText = "";
+  clearStaleVoiceTimer();
   setTranscript("テスト発声してください（例: いちまんにせんさんびゃくよんじゅうご）", true);
   setParsed("");
   if(startRecognition()){
@@ -1450,8 +1484,69 @@ function clearSilenceTimer(){
   els.confirmWrap.style.visibility = "hidden";
 }
 
+/* ============================================================
+   入力途中の文字の自動クリア
+   誤った言葉を認識すると、その確定テキストが finalText に残り続け、
+   次に正しく発声しても後ろに連結されて数字・「次」が判定できなくなる。
+   音声入力が VOICE_STALE_CLEAR_MS 途切れたら入力途中の文字を消し、
+   interim に残った誤認識へ次の発話が連結されないよう
+   認識セッション自体も作り直して聞き直しに戻す。
+   正しい答えは無音確定（最大1500ms）で先に採点されるため影響しない。
+   テンキーで手修正した答え（voice+edit）とテンキー入力は消さない。
+   ============================================================ */
+function armStaleVoiceTimer(){
+  clearStaleVoiceTimer();
+  voice.staleTimer = setTimeout(clearStaleVoiceInput, VOICE_STALE_CLEAR_MS);
+}
+function clearStaleVoiceTimer(){
+  clearTimeout(voice.staleTimer);
+  voice.staleTimer = null;
+}
+function clearStaleVoiceInput(){
+  voice.staleTimer = null;
+  var inAnswer = state.phase === "answering" && !state.submitted;
+  var inCommand = voice.commandMode && (state.phase === "idle" || state.phase === "result");
+  if(!inAnswer && !inCommand && !voice.testMode) return;
+
+  voice.finalText = "";
+  setParsed("");
+  if(inAnswer){
+    clearSilenceTimer();   // 古い音声値の自動確定は取り消す
+    if(!state.editedByKey) state.transcript = ""; // 手修正時はログ用に認識テキストを残す
+    if(state.voiceUsed && !state.editedByKey){
+      state.answerValue = "";
+      state.voiceUsed = false;
+      renderAnswer();
+    }
+    setTranscript("入力途中の文字をクリアしました。もう一度答えを声に出してください", true);
+  } else if(inCommand){
+    setTranscript("「次」と言うと次の問題を開始します", true);
+  } else {   // マイク確認中
+    state.transcript = "";
+    setTranscript("テスト発声してください（例: いちまんにせんさんびゃくよんじゅうご）", true);
+    clearTimeout(voice.testTimer);   // クリア後は確認時間を仕切り直す
+    voice.testTimer = setTimeout(function(){ endMicTest(); }, 8000);
+  }
+
+  /* 認識セッションを作り直す。wantListening / commandMode / testMode は
+     維持したまま abort し、onend 側で同じモードの聞き取りを再開する。
+     既に停止済みなら再開スケジュール済みのはずなので何もしない */
+  if(rec && voice.running){
+    voice.clearingRestart = true;
+    try{ rec.abort(); }
+    catch(e){ voice.clearingRestart = false; return; }
+    clearTimeout(voice.clearWatchdog);
+    voice.clearWatchdog = setTimeout(function(){
+      if(!voice.clearingRestart) return;
+      voice.running = false;   // onend が来ない環境では強制的に再開する
+      scheduleRecognitionRestart(0);
+    }, 1500);
+  }
+}
+
 function beginListening(){
   voice.finalText = "";
+  clearStaleVoiceTimer();
   state.transcript = "";
   setTranscript("聞き取り中… 答えを声に出してください", true);
   setParsed("");

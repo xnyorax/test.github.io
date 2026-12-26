@@ -50,14 +50,35 @@
   .micdot.off{background:transparent}
   .micdot.err{background:var(--bad);border-color:var(--bad)}
   @keyframes pulse{0%,100%{opacity:1}50%{opacity:.35}}
-  @media (prefers-reduced-motion:reduce){.micdot.live{animation:none}*{transition:none!important}}
+  @media (prefers-reduced-motion:reduce){.micdot.live{animation:none}#verdictBanner.show{animation:none}*{transition:none!important}}
 
   /* ---- layout ---- */
   .layout{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:22px;margin-top:16px;align-items:start}
   @media (max-width:900px){.layout{grid-template-columns:minmax(0,1fr)}}
 
   /* ---- stage ---- */
-  .stage{border:1px solid var(--line-soft);border-radius:16px;padding:18px 14px 14px;text-align:center}
+  .stage{position:relative;border:1px solid var(--line-soft);border-radius:16px;padding:18px 14px 14px;text-align:center}
+  /* ---- verdict: colour + symbol + word, visible without scrolling ---- */
+  .stage.verdict-ok{border-color:var(--good);background:rgba(143,245,192,.07);box-shadow:inset 0 0 0 2px rgba(143,245,192,.55),0 0 26px rgba(143,245,192,.18)}
+  .stage.verdict-ng{border-color:var(--bad);background:rgba(255,140,140,.09);box-shadow:inset 0 0 0 2px rgba(255,163,163,.6),0 0 26px rgba(255,140,140,.2)}
+  #phaseLabel.ok{color:var(--good);font-weight:800;font-size:1.25rem}
+  #phaseLabel.ng{color:var(--bad);font-weight:800;font-size:1.25rem}
+  #verdictBanner{
+    display:none;position:absolute;left:50%;top:56px;transform:translate(-50%,0);z-index:5;
+    align-items:center;gap:16px;pointer-events:none;white-space:nowrap;
+    background:rgba(0,0,0,.9);border:3px solid var(--cyan);border-radius:18px;
+    padding:12px 26px 12px 20px;box-shadow:0 12px 34px rgba(0,0,0,.65);
+  }
+  #verdictBanner.show{display:flex;animation:verdictPop .28s ease}
+  #verdictBanner.ok{border-color:var(--good);box-shadow:0 0 0 5px rgba(143,245,192,.2),0 12px 34px rgba(0,0,0,.65)}
+  #verdictBanner.ng{border-color:var(--bad);box-shadow:0 0 0 5px rgba(255,163,163,.22),0 12px 34px rgba(0,0,0,.65)}
+  #verdictSymbol{font-size:3.6rem;font-weight:800;line-height:1}
+  #verdictBanner.ok #verdictSymbol,#verdictBanner.ok #verdictWord{color:var(--good)}
+  #verdictBanner.ng #verdictSymbol,#verdictBanner.ng #verdictWord{color:var(--bad)}
+  .verdict-text{display:flex;flex-direction:column;align-items:flex-start;gap:2px}
+  #verdictWord{font-size:1.8rem;font-weight:800;letter-spacing:.1em;line-height:1.15}
+  #verdictSub{color:var(--ink);font-family:var(--mono);font-variant-numeric:tabular-nums;font-size:1rem}
+  @keyframes verdictPop{from{opacity:0;transform:translate(-50%,8px) scale(.86)}to{opacity:1;transform:translate(-50%,0) scale(1)}}
   .phase-row{display:flex;justify-content:space-between;align-items:center;gap:10px;min-height:28px}
   #phaseLabel{color:var(--cyan);font-size:.95rem;letter-spacing:.08em}
   #rowLabel{color:var(--dim);font-family:var(--mono);font-variant-numeric:tabular-nums;font-size:.9rem}
@@ -107,6 +128,8 @@
     font-family:var(--mono);font-variant-numeric:tabular-nums;font-size:clamp(34px,8vw,52px);font-weight:600;letter-spacing:.06em;
   }
   #answerDisplay.empty{color:var(--faint)}
+  #answerDisplay.ok{border-color:var(--good);background:rgba(143,245,192,.12);color:var(--good);box-shadow:inset 0 0 0 1px rgba(143,245,192,.6)}
+  #answerDisplay.ng{border-color:var(--bad);background:rgba(255,140,140,.13);color:var(--bad);box-shadow:inset 0 0 0 1px rgba(255,163,163,.65)}
   #answerDisplay .caret{display:inline-block;width:.09em;height:.9em;background:var(--cyan);margin-left:.12em;animation:pulse 1s steps(1) infinite;vertical-align:-.08em}
   #confirmBarWrap{height:3px;background:rgba(124,232,255,.15);border-radius:2px;max-width:520px;margin:10px auto 0;overflow:hidden;visibility:hidden}
   #confirmBar{height:100%;width:100%;background:var(--cyan);transform-origin:left}
@@ -124,7 +147,9 @@
   /* ---- result ---- */
   #result{margin-top:16px;border:1px solid var(--line-soft);border-radius:16px;padding:16px;display:none}
   #result.show{display:block}
-  #resultVerdict{font-size:1.5rem;font-weight:700;text-align:center}
+  #result.ok{border-color:var(--good);background:rgba(143,245,192,.07);box-shadow:inset 0 0 0 1px rgba(143,245,192,.5)}
+  #result.ng{border-color:var(--bad);background:rgba(255,140,140,.08);box-shadow:inset 0 0 0 1px rgba(255,163,163,.55)}
+  #resultVerdict{font-size:2.1rem;font-weight:800;letter-spacing:.08em;text-align:center}
   #resultVerdict.ok{color:var(--good)}
   #resultVerdict.ng{color:var(--bad)}
   .result-nums{display:flex;flex-wrap:wrap;gap:10px 34px;justify-content:center;margin-top:10px;font-family:var(--mono);font-variant-numeric:tabular-nums}
@@ -225,17 +250,123 @@
   #transcriptText.placeholder{color:var(--faint)}
   #parsedPreview{font-family:var(--mono);font-variant-numeric:tabular-nums;color:var(--cyan);font-weight:700;white-space:nowrap}
   #transcriptInline{display:none}
+  /* ============================================================
+     Phone: problem + answer + keypad fit in ONE screen.
+     The digits are NOT shrunk (they grow vs. the old phone size);
+     the space comes from compacting the status strip, the ghost
+     soroban (scaled, still legible), margins and the hint text.
+     Settings / log / tuning stay below, reachable by scrolling.
+     ============================================================ */
   @media (max-width:700px){
     /* Phone: fixed bar would cover controls, so transcript moves under the answer box */
     #transcriptBar{display:none}
     body{padding-bottom:max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px))}
-    #transcriptInline{display:flex;gap:10px;align-items:baseline;justify-content:center;min-height:1.6em;margin-top:10px;color:var(--ink);font-size:.98rem;text-align:center;overflow-wrap:anywhere}
+    #transcriptInline{display:flex;gap:10px;align-items:baseline;justify-content:center;min-height:1.35em;margin-top:4px;color:var(--ink);font-size:.9rem;text-align:center;overflow-wrap:anywhere}
     #transcriptInline.placeholder{color:var(--faint)}
     #transcriptInline .parsed{font-family:var(--mono);font-variant-numeric:tabular-nums;color:var(--cyan);font-weight:700;white-space:nowrap}
-    .chip{font-size:.78rem;padding:.24rem .58rem}
-    .statusbar{gap:6px;padding-bottom:8px}
-    .stage{padding:12px 10px 10px}
-    .stage-sub{font-size:.88rem;margin-top:8px}
+    .wrap{padding:8px 10px 4px}
+    /* one-row status strip: streak / level / mic only */
+    .statusbar{flex-wrap:nowrap;gap:6px;padding:0 0 7px}
+    .chips{flex-wrap:nowrap;gap:6px;min-width:0}
+    .chip{font-size:.72rem;padding:.2rem .48rem;overflow:hidden;text-overflow:ellipsis}
+    .chip-secondary{display:none}
+    .chips .chip:first-child{flex:none}
+    #micPill{flex:0 1 auto;min-width:0}
+    #micPillText{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+    .layout{margin-top:8px;gap:16px}
+    /* the practice column fills exactly the first screen;
+       the keypad stretches to absorb the remaining height */
+    .main-col{
+      display:flex;flex-direction:column;
+      min-height:calc(100vh - 54px);
+      min-height:calc(100dvh - 54px);
+      padding-bottom:calc(4px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)));
+    }
+    .stage{flex:none;padding:8px 8px 6px}
+    .phase-row{min-height:22px}
+    /* digits: bigger than before, sized by column count so wide
+       problems still fit the width without shrinking the glyphs */
+    .digits{margin-top:4px;min-height:1.12em;font-size:clamp(64px,18vw,88px)}
+    .digits[data-cols="2"]{font-size:clamp(74px,22vw,108px)}
+    .digits[data-cols="3"]{font-size:clamp(70px,20vw,98px)}
+    .digits[data-cols="4"]{font-size:clamp(66px,18vw,90px)}
+    .digits[data-cols="5"]{font-size:clamp(62px,16vw,82px)}
+    .digits[data-cols="6"]{font-size:clamp(56px,14vw,74px)}
+    .digits[data-cols="7"]{font-size:clamp(52px,12.5vw,66px)}
+    .stage-sub{font-size:.82rem;margin-top:4px;min-height:1.35em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+    /* ghost soroban scaled down as a whole (bead positions are px-based) */
+    .ghost-zone{height:128px;overflow:hidden;margin-top:0}
+    .ghost-caption{font-size:.7rem;margin-bottom:0}
+    #soroban{transform:scale(.63);transform-origin:top center}
+    #verdictBanner{top:46px;gap:12px;padding:8px 20px 8px 14px;border-radius:16px}
+    #verdictSymbol{font-size:2.9rem}
+    #verdictWord{font-size:1.5rem}
+    #verdictSub{font-size:.92rem}
+    /* answer zone fills the rest of the screen */
+    .answer-zone{flex:1 1 auto;min-height:0;display:flex;flex-direction:column;margin-top:8px;padding:8px 10px}
+    .answer-head{display:none}
+    #answerDisplay{align-self:center;width:min(520px,100%);min-height:50px;margin:2px auto;font-size:clamp(34px,9.5vw,46px);padding:2px 12px}
+    #confirmBarWrap{align-self:center;width:min(520px,100%);margin-top:5px}
+    .answer-actions{flex-wrap:nowrap;gap:8px;margin-top:6px}
+    .answer-actions button{flex:1 1 0;max-width:none;min-height:42px;padding:.4rem .2rem;font-size:.95rem;white-space:nowrap}
+    .keypad{flex:1 1 auto;min-height:0;width:100%;max-width:none;margin:8px auto 0;gap:6px;grid-auto-rows:1fr}
+    .keypad button{min-height:42px;padding:.2rem 0;font-size:1.35rem}
+    .hint{display:none}
+    #result{flex:none;margin-top:12px}
+  }
+  /* Short phones: squeeze the ghost and chrome further, never the digits */
+  @media (max-width:700px) and (max-height:740px){
+    .stage-sub{display:none}
+    .ghost-caption{display:none}
+    .ghost-zone{height:104px}
+    #soroban{transform:scale(.56)}
+    #answerDisplay{min-height:46px}
+    .answer-actions button{min-height:42px}
+    .keypad button{min-height:40px}
+  }
+  /* Landscape phones: stage and keypad side by side on one screen */
+  @media (max-width:980px) and (max-height:520px) and (orientation:landscape){
+    #transcriptBar{display:none}
+    body{padding-bottom:max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px))}
+    #transcriptInline{display:flex;gap:10px;align-items:baseline;justify-content:center;min-height:1.35em;margin-top:4px;color:var(--ink);font-size:.9rem;text-align:center;overflow-wrap:anywhere}
+    #transcriptInline.placeholder{color:var(--faint)}
+    #transcriptInline .parsed{font-family:var(--mono);font-variant-numeric:tabular-nums;color:var(--cyan);font-weight:700;white-space:nowrap}
+    .wrap{padding:6px 10px 4px}
+    .statusbar{flex-wrap:nowrap;gap:6px;padding:0 0 5px}
+    .chips{flex-wrap:nowrap;gap:6px;min-width:0}
+    .chip{font-size:.72rem;padding:.2rem .48rem;overflow:hidden;text-overflow:ellipsis}
+    .chip-secondary{display:none}
+    .chips .chip:first-child{flex:none}
+    #micPill{flex:0 1 auto;min-width:0}
+    #micPillText{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+    .layout{margin-top:6px;gap:14px}
+    .main-col{
+      display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,.95fr);
+      grid-template-rows:minmax(0,1fr) auto;gap:10px;align-items:stretch;
+      min-height:calc(100vh - 46px);
+      min-height:calc(100dvh - 46px);
+      padding-bottom:calc(4px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)));
+    }
+    .stage{padding:8px}
+    .phase-row{min-height:22px}
+    .digits{margin-top:6px}
+    .digits[data-cols]{font-size:clamp(50px,15vh,80px);min-height:1.12em}
+    .stage-sub,.ghost-caption{display:none}
+    .ghost-zone{height:90px;overflow:hidden;margin-top:0}
+    #soroban{transform:scale(.5);transform-origin:top center}
+    #verdictBanner{top:38px;gap:10px;padding:6px 16px 6px 12px}
+    #verdictSymbol{font-size:2.3rem}
+    #verdictWord{font-size:1.25rem}
+    .answer-zone{margin-top:0;padding:8px 10px;display:flex;flex-direction:column;min-height:0}
+    .answer-head{display:none}
+    #answerDisplay{align-self:center;width:min(520px,100%);min-height:42px;margin:2px auto;font-size:clamp(28px,8vh,40px);padding:2px 12px}
+    #confirmBarWrap{align-self:center;width:min(520px,100%);margin-top:5px}
+    .answer-actions{flex-wrap:nowrap;gap:8px;margin-top:6px}
+    .answer-actions button{flex:1 1 0;max-width:none;min-height:40px;padding:.4rem .2rem;font-size:.92rem;white-space:nowrap}
+    .keypad{flex:1 1 auto;min-height:0;width:100%;max-width:none;margin:8px auto 0;gap:6px;grid-auto-rows:1fr}
+    .keypad button{min-height:30px;padding:.1rem 0;font-size:1.15rem}
+    .hint{display:none}
+    #result{grid-column:1/-1;margin-top:2px}
   }
 </style>
 </head>
@@ -245,25 +376,29 @@
   <div class="statusbar">
     <div class="chips">
       <span class="chip">連続正答 <b id="statStreak">0</b></span>
-      <span class="chip">ゴースト珠 <b class="cyan" id="statGhost">100%</b></span>
-      <span class="chip">正答率 <b id="statAcc">—</b></span>
-      <span class="chip">平均レイテンシ <b id="statLat">—</b></span>
+      <span class="chip chip-secondary">ゴースト珠 <b class="cyan" id="statGhost">100%</b></span>
+      <span class="chip chip-secondary">正答率 <b id="statAcc">—</b></span>
+      <span class="chip chip-secondary">平均レイテンシ <b id="statLat">—</b></span>
       <span class="chip" id="adaptiveChip">Lv.1 | 2桁×3行 / 700ms</span>
-      <span class="chip" id="adaptiveReasonChip">調整: —</span>
+      <span class="chip chip-secondary" id="adaptiveReasonChip">調整: —</span>
     </div>
     <span class="chip" id="micPill"><span class="micdot off" id="micDot"></span><span id="micPillText">マイク未確認</span></span>
   </div>
 
   <div class="layout">
-    <div>
+    <div class="main-col">
       <!-- stage -->
-      <section class="stage" aria-label="出題ステージ">
+      <section class="stage" id="stage" aria-label="出題ステージ">
         <div class="phase-row">
           <span id="phaseLabel">待機中</span>
           <span id="rowLabel"></span>
         </div>
+        <div id="verdictBanner" aria-hidden="true">
+          <span id="verdictSymbol">○</span>
+          <span class="verdict-text"><span id="verdictWord">正解</span><span id="verdictSub"></span></span>
+        </div>
         <div class="digits" id="digits" aria-live="off"></div>
-        <div class="stage-sub" id="stageSub">スタートで出題します。出題中はマイクを止め、最後の数字が消えた瞬間に聞き取りを始めます。</div>
+        <div class="stage-sub" id="stageSub">スタートで出題します。出題中はマイク停止中です。</div>
 
         <div class="ghost-zone">
           <div class="ghost-caption">ゴースト珠（累積珠像） <b id="ghostPct">100%</b></div>
@@ -494,7 +629,9 @@ var ADAPTIVE = {
 
 var $ = function(id){ return document.getElementById(id); };
 var els = {
-  phase:$("phaseLabel"), row:$("rowLabel"), digits:$("digits"),
+  phase:$("phaseLabel"), row:$("rowLabel"), digits:$("digits"), stage:$("stage"),
+  verdictBanner:$("verdictBanner"), verdictSymbol:$("verdictSymbol"),
+  verdictWord:$("verdictWord"), verdictSub:$("verdictSub"),
   stageSub:$("stageSub"), soroban:$("soroban"), ghostPct:$("ghostPct"),
   answer:$("answerDisplay"), prompt:$("answerPrompt"), elapsed:$("elapsed"),
   btnStart:$("btnStart"), btnSubmit:$("btnSubmit"), btnReplay:$("btnReplay"),
@@ -845,6 +982,7 @@ function renderDigits(text, cols){
       '<span class="guide-dot"></span></span>';
   }
   els.digits.innerHTML = html;
+  els.digits.dataset.cols = cols;   // スマホでは桁数に応じて数字サイズを決める
   els.digits.classList.toggle("guides-off", !settings.guide);
 }
 
@@ -908,7 +1046,31 @@ function nextGhostOpacity(correct, problemGhost){
 
 function setPhaseLabel(main, sub){
   els.phase.textContent = main;
+  els.phase.className = "";   // 正誤の色付けは採点時に付け直す
   if(sub !== undefined) els.stageSub.innerHTML = sub;
+}
+
+/* 正誤を一目で分かる形にする: ステージの枠・背景色＋大きな○/✕バナー
+   ＋解答欄の色付け（結果パネルが画面外でも判定が分かる） */
+function showVerdict(correct, yours, sum){
+  var cls = correct ? "ok" : "ng";
+  els.stage.classList.remove("verdict-ok","verdict-ng");
+  els.stage.classList.add(correct ? "verdict-ok" : "verdict-ng");
+  els.verdictSymbol.textContent = correct ? "○" : "✕";
+  els.verdictWord.textContent = correct ? "正解" : "不正解";
+  els.verdictSub.textContent = correct
+    ? fmt(sum) + (state.streak >= 2 ? " ／ " + state.streak + "連続正答" : "")
+    : "正解は " + fmt(sum);
+  els.verdictBanner.className = "show " + cls;
+  els.answer.classList.remove("ok","ng");
+  els.answer.classList.add(cls);
+  els.result.classList.remove("ok","ng");
+  els.result.classList.add(cls);
+}
+function clearVerdict(){
+  els.stage.classList.remove("verdict-ok","verdict-ng");
+  els.verdictBanner.className = "";
+  els.answer.classList.remove("ok","ng");
 }
 
 function renderAnswer(){
@@ -1627,6 +1789,7 @@ async function startProblem(reviewItem){
   state.transcript = ""; state.submitted = false;
   els.result.classList.remove("show");
   els.replayList.classList.remove("show");
+  clearVerdict();
   els.btnStart.disabled = true;
   els.btnReplay.disabled = true;
   setControlsEnabled(false);
@@ -1744,7 +1907,7 @@ function submitAnswer(){
   state.phase = "result";
 
   /* 結果表示 */
-  els.verdict.textContent = correct ? "正解" : "不正解";
+  els.verdict.textContent = correct ? "○ 正解" : "✕ 不正解";
   els.verdict.className = correct ? "ok" : "ng";
   els.resYours.textContent = fmt(yours);
   els.resCorrect.textContent = fmt(p.sum);
@@ -1766,6 +1929,7 @@ function submitAnswer(){
     els.resDiff.innerHTML = "";
   }
   els.result.classList.add("show");
+  showVerdict(correct, yours, p.sum);
   var nextByVoice = settings.voice && voice.supported && voice.available && voice.commandArmed;
   var nextHint = nextByVoice ? "「次」と言うと次の問題を開始します。" : "";
   setPhaseLabel(correct ? "正解" : "不正解",
@@ -1776,6 +1940,8 @@ function submitAnswer(){
       : (settings.adaptive
           ? "ゴースト珠を " + Math.round(entry.ghostOpacityNext*100) + "% に引き上げ、復習キューへ入れました。<b>B</b> キーまたは「スロー再生」で累積和を追えます。"
           : "ゴースト珠を再点灯しました。<b>B</b> キーまたは「スロー再生」で累積和を追えます。")) + nextHint);
+  els.phase.className = correct ? "ok" : "ng";
+  els.phase.textContent = correct ? "○ 正解" : "✕ 不正解";
   renderSoroban(p.sum, entry.ghostOpacityNext);
   els.btnStart.disabled = false;
   els.btnStart.textContent = "次の問題";
@@ -1800,6 +1966,7 @@ async function replaySlow(){
   voice.testMode = false;
   clearTimeout(voice.testTimer);
   state.phase = "replay";
+  clearVerdict();
   els.btnStart.disabled = true; els.btnReplay.disabled = true; els.btnSubmit.disabled = true;
   setControlsEnabled(false);
   setMicUI("off","マイク停止中（再生中）","マイク停止");
@@ -1846,6 +2013,7 @@ function abortRun(){
   stopRecognition(true);
   clearInterval(state.elapsedTimer);
   state.phase = "idle";
+  clearVerdict();
   els.btnStart.disabled = false; els.btnStart.textContent = "スタート";
   els.btnSubmit.disabled = true;
   els.btnReplay.disabled = !state.lastProblem;
@@ -1854,7 +2022,7 @@ function abortRun(){
   renderSoroban(0, currentGhostOpacity());
   els.row.textContent = "";
   els.elapsed.textContent = "";
-  setPhaseLabel("待機中", "スタートで出題します。出題中はマイクを止め、最後の数字が消えた瞬間に聞き取りを始めます。");
+  setPhaseLabel("待機中", "スタートで出題します。出題中はマイク停止中です。");
   beginCommandListening();   // 音声解答ON時は「次」でも開始できる
 }
 
